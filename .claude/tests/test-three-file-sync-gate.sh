@@ -346,6 +346,111 @@ else
   else fail "DD10b 有设计详述 + 坏索引应拦停（实得：[${out}]）"; fi
 fi
 
+# ---- 多宿主桥接壳目录不算代码改动（用户 2026-12-03 指令）----
+# 契约：顶层或嵌套的 .agents/ .cursor/ .cac/ 是别的宿主桥接的安装物，不是本项目的产品代码——classifyChange 把
+#   它们下面的路径归 'ignore'，与 .claude/evidence、node_modules、out、dist 同一分支。来由：下游仓装了桥接、
+#   还没把这几个目录写进 .gitignore 时，壳里的 .mjs 被按扩展名算成代码，本闸反复念「代码/家底改动未同步 progress」。
+# 约束：对 .claude/ 家底的监控一点不许松；业务代码、名字只是长得像的目录照旧提醒。
+#   取严的一边（主 Agent 2026-12-03 裁定）：落在 .claude/ 之下的同名目录不算桥接壳，照旧算家底、照旧提醒；桥接壳只认
+#   .claude/ 之外的（顶层，或嵌套在别的目录里）。BC7 与 CC 对照组里 .claude/ 树内那三行守的就是这条。
+# 写法三条：① 每条起干净仓、只跑一次闸——同一种原因类型一小时内只提醒一次（上面 TS 段），共用仓会被去重吃掉；
+#   ② 闸取路径带 -uall，未跟踪的新目录按文件逐条展开，「新装未跟踪」与「已提交后改脏」路径形态相同，各验一遍；
+#   ③「没出声」连退出码一起判——闸起不来同样是零输出，不能当成放行。
+: > "$TMP/no-excludes"
+# 本机全局忽略表里若写了 .cursor/ 之类，未跟踪的壳文件进不了改动集，零输出就成了假绿：临时仓一律指向空表。
+bridge_repo() { fresh_repo "$1"; git -C "$1" config core.excludesFile "$TMP/no-excludes"; }
+put() { local t="$1" f; shift; for f in "$@"; do mkdir -p "$t/$(dirname "$f")"; printf 'x\n' > "$t/$f"; done; }
+gate_once() { GATE_RC=0; GATE_OUT=$(run_gate "$1") || GATE_RC=$?; }
+
+echo "── 桥接壳 BR1-BR5：未提交的只有桥接壳文件、progress 未同步 → 零输出 ──"
+n=0
+for row in '未跟踪|.agents/scripts/doctor.mjs' '未跟踪|.cursor/scripts/hook-adapter.mjs' '未跟踪|.cac/link.mjs' \
+           '未跟踪|sub/.agents/x.mjs' '已提交后改脏|.cursor/scripts/hook-adapter.mjs'; do
+  n=$((n + 1)); how=${row%%|*}; f=${row#*|}
+  t="$TMP/br$n"; bridge_repo "$t"; put "$t" "$f"
+  if [ "$how" = '已提交后改脏' ]; then
+    git -C "$t" add -A >/dev/null 2>&1; git -C "$t" -c commit.gpgsign=false commit -qm bridge >/dev/null 2>&1
+    printf 'changed\n' >> "$t/$f"
+  fi
+  gate_once "$t"
+  if [ -z "$(git -C "$t" status --porcelain -uall -- "$f" 2>/dev/null)" ]; then
+    fail "BR$n 前提不成立：${f} 没进未提交改动集，这条证不出东西"
+  elif [ -z "$GATE_OUT" ] && [ "$GATE_RC" -eq 0 ]; then
+    pass "BR$n ${how}的 ${f}（progress 未同步）→ 零输出"
+  else
+    fail "BR$n ${how}的 ${f} 被当成代码改动（期望零输出且闸 rc=0，实得 rc=${GATE_RC}：[${GATE_OUT}]）"
+  fi
+done
+
+echo "── 桥接壳对照 BC1-BC7：该提醒的照旧提醒（现在就绿，改完必须还绿）──"
+n=0
+for row in \
+  '业务代码|src/app.mjs' \
+  '.claude/ 家底里名字最像的 agents/|.claude/agents/impl.md' \
+  '业务代码与桥接壳同时脏|src/app.sh .agents/scripts/doctor.mjs' \
+  '目录名多一个字母|.agentsx/a.mjs' \
+  '目录名前面多一截|my.cursor/a.mjs' \
+  '名叫 .cac 的普通文件旁边的代码|.cac run.mjs' \
+  '.claude/ 树里的同名目录（算家底，不算桥接壳）|.claude/skills/foo/.agents/x.mjs'; do
+  n=$((n + 1)); label=${row%%|*}; files=${row#*|}
+  t="$TMP/bc$n"; bridge_repo "$t"
+  # shellcheck disable=SC2086  # $files 是空格分隔的几条路径，故意分词
+  put "$t" $files
+  gate_once "$t"
+  if advised "$GATE_OUT" && has "$GATE_OUT" '三文件同步铁律'; then pass "BC$n ${label}（${files}）→ 照旧提醒"
+  else fail "BC$n ${label}（${files}）该提醒却没提醒（实得 rc=${GATE_RC}：[${GATE_OUT}]）"; fi
+done
+
+echo "── 桥接壳 CC：classifyChange 的返回值逐条钉住（node 直接 import io.mjs）──"
+# 每行 <组>|<期望>|<路径>。「壳」组是本次契约（修好前是 code 或 other）；「对照」组是原有分类，一条不许变：
+#   三文档、家底（含与 .agents/ 只差一个点的 .claude/agents/）、原有四个不算数的目录、业务代码，
+#   不带点的 agents/ cursor/（常见的业务目录名），以及几种长得像的写法。
+CC_ROWS='壳|ignore|.agents/scripts/doctor.mjs
+壳|ignore|.cursor/scripts/hook-adapter.mjs
+壳|ignore|.cac/link.mjs
+壳|ignore|sub/.agents/x.mjs
+壳|ignore|sub/.cursor/x.mjs
+壳|ignore|a/b/.cac/y.sh
+壳|ignore|.cursor/rules/base.mdc
+对照|progress|progress.md
+对照|code|.claude/CLAUDE.md
+对照|code|.claude/settings.json
+对照|code|.claude/agents/impl.md
+对照|code|.claude/.cursor/x.mjs
+对照|code|.claude/skills/foo/.agents/x.mjs
+对照|code|.claude/agents/.cac/x.md
+对照|ignore|.claude/evidence/x.log
+对照|ignore|node_modules/pkg/index.js
+对照|ignore|out/main.js
+对照|ignore|dist/app.js
+对照|code|src/app.mjs
+对照|code|agents/planner.py
+对照|code|db/cursor/page.ts
+对照|code|.agentsx/a.mjs
+对照|code|my.cursor/a.mjs
+对照|code|_agents/a.mjs
+对照|other|.cac
+对照|other|README.md'
+cc_got=$(node --input-type=module -e '
+import { pathToFileURL } from "node:url";
+const { classifyChange } = await import(pathToFileURL(process.argv[1]).href);
+for (const line of process.argv[2].split("\n")) {
+  const [grp, want, p] = line.split("|");
+  if (p) console.log([grp, want, classifyChange(p), p].join("|"));
+}' "$SRC/hooks/lib/io.mjs" "$CC_ROWS" 2>&1) || cc_got="node 没跑成：$cc_got"
+cc_n=0
+while IFS='|' read -r grp want got p; do
+  [ -n "$p" ] || continue
+  cc_n=$((cc_n + 1))
+  if [ "$got" = "$want" ]; then pass "CC[$grp] classifyChange('$p') = '$want'"
+  else fail "CC[$grp] classifyChange('$p') 期望 '$want'，实得 '$got'"; fi
+done <<EOF
+$cc_got
+EOF
+cc_want=$(printf '%s\n' "$CC_ROWS" | grep -c '|')
+if [ "$cc_n" -eq "$cc_want" ]; then pass "CC 表里 $cc_want 行全部判到（import 没挂、没有漏行）"
+else fail "CC 表里 $cc_want 行只判到 ${cc_n} 行（node 输出：[${cc_got}]）"; fi
+
 echo ""
 echo "==== test-three-file-sync-gate：PASS=$PASS FAIL=$FAIL ===="
 if [ "$FAIL" -gt 0 ]; then

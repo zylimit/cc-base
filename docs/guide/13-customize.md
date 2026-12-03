@@ -93,8 +93,10 @@ agent: evolution-runner
 Claude Code 会自动发现 `.claude/skills/` 下的新 skill，但主 Agent 靠 CLAUDE.md [Skill 调用规则] 路由。加一行，格式与现有行一致：
 
 ```
-    - /<skill-name> - 自动：<触发条件>。手动：/<skill-name>。前置：<前置文件>
+    - /<skill-name> - 自动：<触发条件>
 ```
+
+只走手动的写 `- /<skill-name> - 仅手动`。主控这一行只留触发条件；前置条件与执行方式写进 `.claude/rules/dev-workflow-details.md`「各 Skill 执行方式」，照那里现有小节的写法加一节——主控按单规则 24000 字节的预算过日子（多宿主桥接把它整份内联），`doctor.sh` 在超过 22500 字节时提醒。
 
 ### 第四步：过机器闸
 

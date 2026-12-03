@@ -31,3 +31,4 @@
 - [审 Markdown 切块→出页面→零丢失核对](pattern_markdown-chunk-render-zero-loss.md) — 共用隐去吞整句；只比线性文字；自检零覆盖
 - [审代码取引用 / 接口→模块页→核对](pattern_arch-facts-and-display-check.md) — 按隐藏属性比键；包当代码根；未挂载路由器当最外层；说明文字带行号
 - [审漏项建议器 / 切片改动 / 默认开启的流程文字](pattern_drift-suggester-and-default-on-flow.md) — existsSync 绕过 ignore；升级全体过期；全局 0 条 vs 局部职责
+- [审主控瘦身下沉 + 共用分类表](pattern_main-control-slimming-and-shared-classifier.md) — 句子祖先 / 概括句逐行对 / 清单哈希 / 新旧对拍

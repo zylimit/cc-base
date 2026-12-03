@@ -148,7 +148,7 @@ DEV-PLAN.md 同一个道理：做完的 Phase 超过 20 个或合计超过 64KB�
 
 | 检查 | 命中条件 | 提醒内容 |
 |---|---|---|
-| C1 | 改动集里有代码 / 家底文件（`.sh .ps1 .mjs .cjs .ts .tsx .js .jsx .py .css .go .rs`，或 `.claude/` 下任何文件；排除 `.claude/evidence` `node_modules` `out` `dist`）且 progress.md **不在**改动集 | 「检测到未提交的代码/家底改动（如 X）但 progress.md 未同步」 |
+| C1 | 改动集里有代码 / 家底文件（`.sh .ps1 .mjs .cjs .ts .tsx .js .jsx .py .css .go .rs`，或 `.claude/` 下任何文件；排除 `.claude/evidence` `node_modules` `out` `dist`，以及 `.claude/` 之外的多宿主桥接壳目录 `.agents/` `.cursor/` `.cac/`——那是别的宿主的安装物，不是本项目的代码）且 progress.md **不在**改动集 | 「检测到未提交的代码/家底改动（如 X）但 progress.md 未同步」 |
 | C2 | 改动集含 Product-Spec.md 但不含 CHANGELOG，或反之；两份都存在才判 | 「需求变更可能漏记 CHANGELOG」/「须成对更新」 |
 
 三档都是 `advise`：出 `systemMessage` 提醒 + 记账本，**不 block**。干净树、非 git 仓、没有 progress.md 都优雅放行。闸自身出错 fail-closed 拦停——「树没被看过」不能当成「树是干净的」。

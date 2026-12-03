@@ -2,7 +2,8 @@
 //   比较，mtime 在 checkout 1ms 先后下会假阳性）。
 // C1：未提交改动里有代码/家底文件（.sh/.ps1/.mjs/.cjs/.ts/.tsx/.js/.jsx/.py/.css/.go/.rs，以及 .claude/
 //     下的家底 CLAUDE.md/agents/skills/settings.json 等；排除 .claude/evidence/node_modules/out/
-//     dist）且 progress.md 不在改动集 → 拦停提醒同步。
+//     dist，以及 .claude/ 之外的多宿主桥接壳 .agents/ .cursor/ .cac/——别的宿主的安装物，不是本项目的
+//     产品代码；.claude/ 之下的同名目录仍算家底）且 progress.md 不在改动集 → 拦停提醒同步。
 // C2：改动集含 Product-Spec.md 但不含 Product-Spec-CHANGELOG.md（或反之）→ 需求变更漏记。
 //     只校验存在的文件——Spec/CHANGELOG 任一不存在则不强造、不拦停（框架本体可无 Spec）。
 // 干净树 / 改动已含 progress 或两份成对 / 非 git 仓 / 无 progress.md → 优雅放行。
@@ -22,7 +23,7 @@
 //   C2b CHANGELOG 改了 Spec 没改）排序后哈希，不含脏文件清单。同一集合一小时内再 Stop 静默（不出
 //   systemMessage、不写账本）；集合变了、progress.md 动了（C1/C2 无理由即清掉记录）、满时限都再提醒一次。
 //   为什么不按文件清单：开发中每改一个文件清单就变，去重形同虚设——gate-audit 2026-11-08：五个下游仓
-//   噪音第一名，下游 lutetia 一天 16 次 11 种内容，同一类欠账反复念没人理。整体要拦停时不去重，
+//   噪音第一名，下游项目一天 16 次 11 种内容，同一类欠账反复念没人理。整体要拦停时不去重，
 //   拦停文案原样。口径与 stop-gate 共用 lib/advise-dedup.mjs。
 // fail-closed：闸自身出错（含 git status 跑不成）绝不静默放行，一律拦停——树没被看过就不能
 //   当成「树是干净的」。不读 stdin：判定只来自工作树，喂什么都不影响结论。

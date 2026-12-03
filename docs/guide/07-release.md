@@ -239,7 +239,7 @@ stop-gate: advise now (guard, source default) -- fast=advise, standard=advise, s
 
 | 闸 | 挂在 | 拦什么 | 怎么绕不过 |
 |---|---|---|---|
-| `secret-exfil-guard` | PreToolUse(Bash) | R1 直读密钥文件（`cat` / `less` / `head` / `tail` / `strings` / `xxd` / `od` 读 `.env` 家族、`id_rsa`、`*.pem`、`credentials` 等；`.env.example` / `.sample` / `.template` / `.dist` 合法）；R2 `cp` / `scp` / `rsync` / `mv` 搬运同一密钥文件集；R3 `env` / `printenv` / `set` 输出管进 `curl` / `wget` / `nc` | 先剥 `sudo` / `nohup` / `nice` / `timeout` / `env` 前缀与 `bash -c` 引号壳再判，原文与剥壳后两个形态都过检；命令锚定起始或分隔符之后，`echo` / `grep` 字符串场景放过 |
+| `secret-exfil-guard` | PreToolUse(Bash) | 参数里有密钥路径就拦（`.env` 家族、`id_rsa`、`*.pem`、`credentials` 等，不看动词是不是读取器，只对 `ls` / `stat` / `test` 这类只碰元数据的动词放行；`.env.example` / `.sample` / `.template` / `.dist` 合法）；R3 `env` / `printenv` / `set` 输出管进 `curl` / `wget` / `nc`；R3b `curl` / `wget` / `nc` 携带密钥文件 | 先剥 `sudo` / `nohup` / `nice` / `timeout` / `env` 前缀与 `bash -c` 引号壳再判，原文与剥壳后两个形态都过检；拦停理由带命中的动词与脱敏后的触发片段；python heredoc 的正文、代码字符串里的纯正则段、rsync / tar 选项前缀区里的 `--exclude` 模式值不当读取目标（认不出的形状回全判，见 [14 故障排查](14-troubleshooting.md)） |
 | `dangerous-pkill-guard` | PreToolUse(Bash) | 真实执行的 `pkill -f`（宽泛匹配会误杀主 Agent 进程） | 同样锚定命令起始 / 分隔符，多行命令每行都锚 |
 
 所以发布时「看一眼 .env 里配了什么」这类动作会被拦，这是设计：密钥在平台配、不进代码，也不进主 Agent 的上下文。要核对环境变量名，读 `.env.example`。

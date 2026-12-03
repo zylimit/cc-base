@@ -85,7 +85,7 @@ Windows 纯 PowerShell：`Set-Content .claude/.needs-review clean`、`New-Item -
 | PreToolUse `Bash` | pre-commit-check | 命令含 `git commit` 时按 staged 文件的栈跑门禁：`.ts/.tsx` → `npx --no-install tsc --noEmit`；`.py` → `ruff check`，没 ruff 降级 `py_compile` 只认 SyntaxError；`.mjs/.cjs/.js` → `node --check`；大仓启用再跑 `harness verify` | guard | advise / block / block | 任一红 exit 2 拦 commit | 修红；工具没装自动跳过该栈 | |
 | PreToolUse `Bash` | kill-dev-ports | 命令是 `pnpm dev*` 时清 3000/3001/4173/5173/8080 端口占用（`CC_DEV_PORTS` 可改） | recorder | off / on / on | 顺手清场，零输出 | — | |
 | PreToolUse `Bash` | dangerous-pkill-guard | 拦 `pkill -f` 宽泛匹配（锚定命令起始 / 分隔符，`echo "pkill -f"` 不算） | guard | block / block / block | exit 2 | 先 `pgrep` 拿 PID 再 `kill <PID>` | **是** |
-| PreToolUse `Bash` | secret-exfil-guard | 拦四类：直读密钥文件（cat/head/grep… + `.env` 家族 / `id_rsa` / `*.pem` / `credentials`）、拷贝搬运（cp/scp/rsync/mv）、`env\|printenv\|set` 管进 curl/wget/nc、curl/wget/nc 携带密钥文件；先剥 sudo/nohup/timeout/`bash -c` 壳再判 | guard | block / block / block | exit 2 | `.env.example/.sample/.template/.dist` 合法；要个别变量按名取 `printf '%s' "$VAR"` | **是** |
+| PreToolUse `Bash` | secret-exfil-guard | 判据是「参数里有没有密钥路径」：任何动词只要参数里有 `.env` 家族 / `id_rsa` / `*.pem` / `credentials` 就拦，只对 ls / stat / test 这类只碰元数据的动词放行；另拦 `env\|printenv\|set` 管进 curl/wget/nc、curl/wget/nc 携带密钥文件；先剥 sudo/nohup/timeout/`bash -c` 壳再判；拦停理由带命中的动词与脱敏后的触发片段 | guard | block / block / block | exit 2 | `.env.example/.sample/.template/.dist` 合法；python heredoc 的正文按代码判不按 shell 切词、代码字符串里的纯正则段、rsync / tar 选项前缀区里的 `--exclude` 模式值不当读取目标；要个别变量按名取 `printf '%s' "$VAR"` | **是** |
 | PreToolUse `Edit\|Write` | no-direct-code-guard | 主 Agent 写业务源码路径 → exit 2；事件带 `agent_id`（子 Agent 内）一律放行 | guard | advise / block / block | 拦 | 路径豁免正则见下；派 implementer | |
 | PreToolUse `Agent` | tdd-gate | `tool_input.subagent_type === 'implementer'`、prompt 含 red-lock 关键词（bug / 修复 / 线上 / 解析器 / 契约 / 迁移 / 鉴权 等中英说法，全表在文件头 `RED_LOCK_KEYWORDS`）且 `.claude/.red-verified` / `.tdd-exempt` 都不在（或已过 2 小时）→ 提醒或拦；不含关键词静默；advise 档同一单子一小时内只提醒一次（`.tdd-gate-advised`） | guard | off / advise / block | 只提醒（stderr，exit 0） | `touch` 两个标记之一，2 小时内有效 | |
 | PostToolUse `Bash` | auto-push | 命令是 `git commit`（允许夹 `-c` / `-C` 全局选项）且本地领先上游 → 自动 push | recorder | off / on / on | 推 | 没配上游不推 | |
@@ -149,9 +149,10 @@ const SOURCE = /(^|\/)(src|app|lib|components|pages|api|server|client|utils|mode
 **secret-exfil-guard / dangerous-pkill-guard 任何档都拦**，代码里根本不问档位。喂 `cat .env`，你会看到（rc=2）：
 
 ```
-⛔ [secret-exfil-guard] 检测到直读密钥文件（cat/head 等 + .env/id_rsa/*.pem/credentials），已拦截。
+⛔ [secret-exfil-guard] 检测到命令参数是密钥文件路径（.env/id_rsa/*.pem/credentials），动词又不在只碰元数据的放行表里（命中动词=cat，触发片段=.env），已拦截。
 密钥/隐私是安全护栏，Fast Mode 也不豁免。正确做法：
 - 需要了解配置结构 → 读 .env.example / 文档，不读真实密钥文件
+- 只需确认存在/大小/权限 → ls / stat / test / chmod 这类只碰元数据的命令本闸不拦
 - 确需操作密钥（轮换/迁移）→ 停下来向用户说明并由用户亲自执行
 - 需要个别环境变量 → 按名取用（printf '%s' "$VAR_NAME"），不整包导出外传
 ```

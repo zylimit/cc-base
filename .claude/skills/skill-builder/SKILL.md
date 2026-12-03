@@ -134,7 +134,7 @@ description: 当用户说要创建新技能，或 EVOLUTION.md 提议自动生�
     [第六步：注册到 CLAUDE.md]
         Claude Code 会自动发现 .claude/skills/ 下的新 Skill。
         但需要在 CLAUDE.md 中补充：
-        1. [Skill 调用规则] — 加新 Skill 的触发条件（自动 / 手动）
+        1. [Skill 调用规则] — 加一行新 Skill 的触发条件（自动触发的写「自动：…」，只走手动的写「仅手动」）；前置条件与执行方式写进 .claude/rules/dev-workflow-details.md「各 Skill 执行方式」，照那里现有小节的写法加一节
         2. [可用技能] — 加一行 `/[skill-name] - [描述]`
         3. [工作流程] — 如新 Skill 需要在主流程中有对应阶段，补充阶段定义
 

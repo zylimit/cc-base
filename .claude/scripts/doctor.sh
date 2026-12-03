@@ -28,6 +28,15 @@ fi
 # 主控文件
 # shellcheck disable=SC2015  # ok/bad 恒返回0（printf 不判失败），A&&B||C 在此处等价 if-else
 [ -f .claude/CLAUDE.md ] && ok ".claude/CLAUDE.md 存在" || bad ".claude/CLAUDE.md 缺失"
+# 主控的体积跟着「存在」一起查：多宿主桥接把这份文件当单条规则内联，单规则硬上限 24000 字节，超了尾部的
+# 规则被静默截掉、不报错。量字节（wc -c）不量字符——上限按字节算，中文一个字占三个。22500 是提前出声的
+# 软线，过了它离硬上限还有余量，所以只提醒、不判 ✗。
+if [ -f .claude/CLAUDE.md ]; then
+  claude_md_bytes=$(wc -c < .claude/CLAUDE.md | tr -d '[:space:]')
+  if [ "$claude_md_bytes" -gt 22500 ]; then
+    note ".claude/CLAUDE.md 已有 $claude_md_bytes 字节，超过 22500 的提醒线（多宿主桥接把它当单条规则内联，单规则上限 24000 字节，超了尾部规则会被静默截掉）：把低频说明下沉到 .claude/rules/"
+  fi
+fi
 
 # 主控下沉细则（rules/）
 # shellcheck disable=SC2015  # 同上：ok/bad 恒返回0，A&&B||C 是安全的 if-else 惯用写法

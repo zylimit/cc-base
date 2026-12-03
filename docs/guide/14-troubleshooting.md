@@ -70,13 +70,27 @@ node .claude/harness/harness.mjs tier explain stop-gate
 
 ## secret-exfil-guard 拦了读 .env
 
-**症状**：`cat .env` / `cp .env backup/` / `env | curl …` 被 exit 2，stderr `⛔ [secret-exfil-guard] 检测到直读密钥文件`。
+**症状**：`cat .env` / `cp .env backup/` / `env | curl …` 被 exit 2，stderr `⛔ [secret-exfil-guard] 检测到命令参数是密钥文件路径…（命中动词=cat，触发片段=.env），已拦截`。
 
-**先查**：`grep secret-exfil-guard .claude/evidence/gate-block.log | tail`，看命中的是四条规则里哪一条（直读 / 拷贝搬运 / 环境变量整包外传 / 网络命令携带密钥文件）。
+**先查**：`grep secret-exfil-guard .claude/evidence/gate-block.log | tail`，看理由是三种里哪一种：命令参数是密钥文件路径（后面括注带命中的动词与触发片段，片段脱过敏、最长 40 个字符）、环境变量整包外传、网络命令携带密钥文件。括注就是用来分真拦与误拦的：片段是 `.env`、`id_rsa` 这类密钥名是真拦；片段是 `.*`、`*a`、一段正则，多半是下一条说的误拦；片段只留被判中的那个词的最后一截（文件名或模式），前面的目录、主机、选项名、凭据一律换成 `<redacted>`；写着 `<unavailable>` 的是脱敏那一步自己出了错——拦停照样成立，拿那条命令复现。
 
-**原因**（`.claude/hooks/secret-exfil-guard.mjs`）：地板闸，任何档位不放行，不读档位表；先剥 `sudo` / `nohup` / `nice` / `timeout` / `env X=` / `bash -c "…"` 壳再判，原文与剥壳后两个形态都过检；`.env.example` / `.sample` / `.template` / `.dist` 先剔除不算密钥。`settings.json` 的 `permissions.deny` 另有一层 `Read(**/.env)` 等规则，Read 工具读 `.env` 由那层挡，本闸补的是 Bash 里的 cat / cp / curl 形态。
+**原因**（`.claude/hooks/secret-exfil-guard.mjs`）：地板闸，任何档位不放行，不读档位表；判据是参数里有没有密钥路径，不看动词是不是读取器，只对 ls / stat / test 这类只碰元数据的动词放行；先剥 `sudo` / `nohup` / `nice` / `timeout` / `env X=` / `bash -c "…"` 壳再判，原文与剥壳后两个形态都过检；`.env.example` / `.sample` / `.template` / `.dist` 先剔除不算密钥。`settings.json` 的 `permissions.deny` 另有一层 `Read(**/.env)` 等规则，Read 工具读 `.env` 由那层挡，本闸补的是 Bash 里的 cat / cp / curl 形态。
 
 **处置**：要了解配置结构读 `.env.example`；确需轮换 / 迁移密钥停下来让用户亲自执行；要单个变量 `printf '%s' "$VAR_NAME"` 按名取用。这条没有豁免开关。
+
+## secret-exfil-guard 拦了没碰密钥的命令
+
+**症状**：命令里没有读任何密钥文件，照样 exit 2；括注里的触发片段是 `.*`、`*a`、一段正则这类，不是密钥名。
+
+**先查**：账本里那一行的括注——`命中动词` 是哪一段的命令词，`触发片段` 是被当成密钥路径的那个词的最后一截。片段带 `* ? [` 的，是被当成 shell 通配、展开后落得到 `.env` / `id_rsa` 这类名字上。
+
+**原因**：闸对通配按「展开后会不会落到典型密钥名上」判，`.*` 匹配得到 `.env`，`*a` 匹配得到 `id_rsa`。三种正常写法闸认得出、不拦，但只认固定的形状，认不出的一律回全判：
+
+- python heredoc：`python3 - <<'PY'` 这类，正文按代码判，不逐行当 shell 切词。只认不带路径的 `python` / `python3`，后面只能是 `-` 或 `-u` 这几个无代码旗标，头行只能再接输出重定向或管给 head / grep / tee 这类过滤器，前面不能套在循环、命令组、子 shell 里。`.venv/bin/python3 - <<'PY'`、`python3 -c … <<'PY'`、管给 bash 的都不认，正文照旧按 shell 判。node / perl / ruby / php 的 heredoc 也照旧按 shell 判——它们有把不带引号的代码文本变成被执行命令的写法（正则字面量、`qx( )`、`__END__` 数据段），闸分不出来。
+- rsync / tar 的排除模式：`--exclude` 写在第一个操作数之前，值带通配的加引号（`--exclude '.*'`）。写在源目录后面的、没加引号的 `.*`、前面夹着闸不认识的选项的，照旧送审。
+- 代码字符串里的正则：`python3 -c "re.compile(r'/api/[^\s]*')"` 这种最后一段纯是 `[^…]` 加量词的不当通配；同样的写法直接放在 shell 参数位上照拦。
+
+**处置**：把命令改成上面认得出的形状（排除项挪到源目录前面并加引号，python 不带路径写）；改不成的停下来告诉用户——账本里这一行就是下一轮收误拦的证据。
 
 ## dangerous-pkill-guard 拦了 pkill
 

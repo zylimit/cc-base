@@ -101,6 +101,54 @@ ok=1; if [ "$PN" -ge 1 ] && printf '%s\n' "$PL" | grep -qE '(^|[^0-9])1([^0-9]|$
 chk "$ok" "⑤ 有一段说明待更新、页面现行：自检输出有提到「待更新」并带段数 1 的一句，退出码与无待更新时相同（不判红）；没有待更新的项目（④ 现行输出）不含「待更新」" \
     "待更新行含段数 1；rc=$BASE_RC；无待更新时 0 行" "夹具待更新标记数=$PN；待更新行=$(printf '%s' "$PL" | tr '\n' '|')；rc=$PEND_RC；无待更新时待更新行数=$(printf '%s\n' "$CFG_OUT" | grep -c '待更新' || true)"
 rm -rf "$SB/docs" "$SB/sql" "$SB/Product-Spec.md"
+# ⑥⑦⑧ .claude/CLAUDE.md 体积软提醒（用户 2026-12-03 指令）。契约：这份文件的字节数（wc -c）大于 22500 时，自检用 note
+#   打一行——「! 」开头、走 stderr、不改退出码，行里有 .claude/CLAUDE.md、实际字节数、24000 三样；不大于 22500 时这一行不出现。
+#   两个数的来由：多宿主桥接把这份文件当单条规则内联，单条规则硬上限 24000 字节，超了尾部规则被静默截掉；22500 是提前出声的软线。
+# 夹具不看仓里那份现在多大（它要瘦身，往后也可能再长）：沙箱那份只留点名 agent 文件的调度表行（自检靠它核 agent 名单，
+#   一行不动），加一行中文表头（字节数与字符数从此不等，把字符数当字节数的实现在 22501 上露馅），尾部一行注释垫到恰好目标字节数。
+#   每动一次都用沙箱里的 gen-manifest.sh 重出清单——不重出，自检先因清单不符判红，测的就不是这条了。
+# 排在夹具清理之后：这里改的是沙箱的 CLAUDE.md，①–⑤ 已经跑完；往后再加用例要么排在这段前面，要么先从 $TMP/claude.orig 拷回。
+CM="$SB/.claude/CLAUDE.md"
+cp "$CM" "$TMP/claude.orig"
+SIZE_GOT=0
+size_fixture() {  # size_fixture <目标字节数>：搭成且清单重出成功返回 0
+    { printf '# 沙箱主控（test-doctor 体积夹具：只留调度表行，其余按字节垫齐）\n'; grep -E '\.claude/agents/' "$TMP/claude.orig"; } > "$CM"
+    SIZE_GOT=$(wc -c < "$CM" | tr -d ' ')
+    [ $(( $1 - SIZE_GOT )) -ge 10 ] || return 1
+    { printf '<!-- '; head -c $(( $1 - SIZE_GOT - 10 )) /dev/zero | tr '\0' 'x'; printf ' -->\n'; } >> "$CM"
+    SIZE_GOT=$(wc -c < "$CM" | tr -d ' ')
+    [ "$SIZE_GOT" = "$1" ] && bash "$SB/.claude/scripts/gen-manifest.sh" >/dev/null 2>&1
+}
+# 体积提醒那一行的认法：「! 」开头，且同一行里有 .claude/CLAUDE.md 与 24000。
+size_notes() { printf '%s\n' "$1" | grep '^! ' | grep -F '.claude/CLAUDE.md' | grep -F '24000' || true; }
+
+echo "-- ⑥ CLAUDE.md 恰好 22500 字节：不提醒 --"
+if size_fixture 22500; then
+    run_doctor; AT_RC=$DOC_RC; AT_LINES=$(size_notes "$DOC_OUT")
+    [ -z "$AT_LINES" ] && [ "$AT_RC" = "$BASE_RC" ] && r=0 || r=1
+    chk "$r" "⑥ .claude/CLAUDE.md 恰好 22500 字节（不大于软线）：没有体积提醒，退出码与基线相同" \
+        "体积提醒 0 行；rc=$BASE_RC" "夹具 ${SIZE_GOT} 字节；提醒行=[${AT_LINES}]；rc=${DOC_RC}；相关行：$(digest "$DOC_OUT")"
+else
+    chk 1 "⑥ 夹具没搭成（沙箱 CLAUDE.md 垫不到 22500 字节，或清单重出失败）" "恰好 22500 字节" "实际 ${SIZE_GOT} 字节"
+fi
+echo "-- ⑦⑧ CLAUDE.md 22501 字节：提醒一行、走 stderr、不判红 --"
+if size_fixture 22501; then
+    run_doctor; OVER_LINES=$(size_notes "$DOC_OUT"); OVER_N=$(printf '%s\n' "$OVER_LINES" | grep -c . || true)
+    [ "$OVER_N" = 1 ] && printf '%s\n' "$OVER_LINES" | grep -qE '(^|[^0-9])22501([^0-9]|$)' && r=0 || r=1
+    chk "$r" "⑦ .claude/CLAUDE.md 22501 字节（大于软线）：恰有一行体积提醒，行里有 .claude/CLAUDE.md、实际字节数 22501、24000" \
+        "体积提醒 1 行，含 22501" "夹具 ${SIZE_GOT} 字节；提醒 ${OVER_N} 行：[${OVER_LINES}]"
+    # 参照取 22500 字节那次，不取 ①：实现若把超线判成 ✗，仓里那份自己超线时 ① 的基线就是 1，拿它比是两边同错、判绿。
+    [ -n "${AT_RC:-}" ] && [ "$DOC_RC" = "${AT_RC:-}" ] && r=0 || r=1
+    chk "$r" "⑦ 22501 字节时退出码与 22500 字节时相同（多出的这一行只提醒、不判红）" \
+        "rc=${AT_RC:-?}（22500 字节那次，⑥ 已拿它对过基线）" "rc=${DOC_RC}；相关行：$(digest "$DOC_OUT")"
+    SPLIT_OUT=$(bash "$SB/.claude/scripts/doctor.sh" "$SB" 2>"$TMP/doctor.err") || true
+    ERR_LINES=$(size_notes "$(cat "$TMP/doctor.err")"); OUT_LINES=$(size_notes "$SPLIT_OUT")
+    [ -n "$ERR_LINES" ] && [ -z "$OUT_LINES" ] && r=0 || r=1
+    chk "$r" "⑧ 体积提醒走 stderr：分开收两路，stderr 里有这一行、stdout 里没有" \
+        "stderr 有、stdout 无" "stderr=[${ERR_LINES}] stdout=[${OUT_LINES}]"
+else
+    chk 1 "⑦⑧ 夹具没搭成（沙箱 CLAUDE.md 垫不到 22501 字节，或清单重出失败）" "恰好 22501 字节" "实际 ${SIZE_GOT} 字节"
+fi
 echo ""
 echo "==== test-doctor：PASS=$PASS FAIL=$FAIL ===="
 [ "$FAIL" -eq 0 ]

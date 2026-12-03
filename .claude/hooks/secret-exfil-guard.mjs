@@ -101,7 +101,7 @@
 //   `parallel 'cat .env'` 这种「密钥只出现在被引号包住的单一参数里」的形态两张表都够不着。契约：
 //   parallel 补进 SINGLE_CARRIER_VERBS（同 xargs 早就两头都占一样），走引号参数递归重扫；H2 那条
 //   判据不动，两条规则各管各的形态。
-// 八轮扩（下游 lutetia 2026-11-06 账本各 16 次拦截，README 标准步骤 `cp .env.example .env` 被拦；
+// 八轮扩（下游项目 2026-11-06 账本各 16 次拦截，README 标准步骤 `cp .env.example .env` 被拦；
 //   主 Agent 2026-11-08 裁定来源不含密钥即放行、--env-file 维持拦截，SE-106…SE-115）：复制样例到
 //   密钥路径不读任何密钥，拦它只是噪音。契约是白名单形状，缺一条整段照旧全判：cp / mv（剥壳后）的
 //   简单命令段，旗标只认无值短旗标（整个 token 匹配 ^-[rRfnvpaiuLP]+$），操作数恰好两个，第一个
@@ -149,8 +149,97 @@
 //   P2 判密钥路径前先去一层反斜杠（单引号内除外）：`cat \.env`、`cat .\env` 拦，`cat \.envoy` 照旧放（尾界）。
 //   M1 冒名清单补 builtin source / builtin . / command source / command .，以及 trap 的 DEBUG / EXIT / ERR /
 //   RETURN 动作里出现 source 或 . ——都按段的真正命令词判，置冒名标记。
+// 十二轮扩（用户 2026-12-03：全机 11 仓近 14 天 260 条拦停账本里本闸 68 次居首，大量是正常研发命令被 glob 判据误杀，账本
+//   又只有一句通用文案、事后分不出真拦与误杀；关 TODO #92，SE-172 起）。红线是原有拦截一条不放：每个放行口子都写成白名单
+//   形状，认得出的才放，认不出的回全判。
+//   A 解释器 heredoc 的正文是代码，不是 shell 命令（python3 - <<'PY' 接一行 def f(self, *a) 被括号切开、*a 当 glob 命中私钥名）。
+//   进切词之前先整理一遍（liftHeredocs）：只认 << 与 <<-、定界符 [A-Za-z_][A-Za-z0-9_-]* 的裸 / 单引号 / 双引号 / 反斜杠四种写法，
+//   跨行跟引号态；所有认得出的 heredoc 正文都从外层流里拿出来单独判，头行去掉操作符与定界符留在外层流，结束符之后的行
+//   照旧是外层流——正文里落单的撇号从此吞不掉后面的行；词首 # 到行尾是注释，里面的引号字符拿掉、文本照常送审（两条都是
+//   顺手修的既有缺口）。非解释器 heredoc 的正文照旧按 shell 判；定界符没加引号的另照下面正文四层里的 ② 扫一遍替换——正文
+//   交给命令之前先被外层 shell 展开，cat <<EOF 接一行 echo '$(cat 密钥)' 里的单引号挡不住（同样是顺手修的既有缺口）。
+//   认不出定界符的 <<（<<1、<<E.F，实测 bash 照样当 heredoc、正文照样展开）分不清正文到哪为止，它之后的行整段照这样扫，
+//   嵌套超过层数上限、不再往里提的那一层同理。算解释器 heredoc 要六条全中：归属动词是裸的 python 系 /
+//   node / nodejs / ruby / perl / php / deno / bun，前面只许 sudo / nohup / nice / timeout 时长 / env 与无害赋值；整条命令
+//   没有冒名迹象（与 cp / mv 同一套判据，名字换成解释器、这几个前缀与下面的过滤器，另加任何别名定义、eval 与改解析选项的
+//   shopt / setopt）；归属位置干净，操作符前面是空白（3<<'PY' 接的是 3 号描述符，stdin 另有来源）；动词到操作符之间只有
+//   无代码旗标、一个单独的 - 与它后面的脚本参数（-c / -e / -m / --eval / -E / -p / -R、粘连写法、脚本文件名都落在「不认」里，
+//   不列黑名单）；操作符之后到这条管道结束只有输出重定向到普通文件或描述符，管道后面每一段都是裸的纯过滤器（head / tail /
+//   grep / sort / tee 这类，sh / awk / xargs / 带路径带 sudo 的都不是），头行不以悬空管道收尾；正文有结束符。「位置干净」
+//   合同只写了头行这一行，实测不够：坐在跨行的 { … } | bash、for … done | bash 里的 heredoc 头行自己看不出来；
+//   echo "$(echo "⏎; python3 - <<'PY'⏎" ) " ; 真命令 这种嵌套引号让不认嵌套的引号态在头行处恰好翻面；cat <<2 这类认不出的
+//   定界符后面的「头行」其实是它的正文；定界符没加引号时 bash 先拼反斜杠续行再比结束符（实测 P\⏎Y 拼成 PY，heredoc 提前
+//   结束，后面是真命令）。所以取严成一个只进不退的标记：外层流里一旦出现单引号外的反斜杠、反引号、$'、简单形态之外的
+//   $( 与 ${、引号外的 ( ) { }、if / for / while / case / function 这类保留字、认不出的 <<、头行收尾时引号没闭合、没加引号的
+//   定界符配上以反斜杠结尾的正文行、找不到结束符、制表与换行之外的控制字符或落单的代理字符，这条命令从那里起不再认
+//   解释器 heredoc（头行自己整行都得干净，不只看到管道结束：实测头行 ; 之后以反斜杠续行，下一行就不是正文而是命令）。
+//   正文四层，任一层命中即拦：① 整段跑两条整命令级规则；② 定界符没加引号时 $( ) 与反引号由 shell 先展开，不看正文里的
+//   引号，替换文本当命令递归判、再逐 token 判；③ 提取字符串字面量（单 / 双 / 三引号、反引号模板、前面粘着 r / b / f 的、
+//   字面量里再嵌的引号串，不跳 /* */——/\/*/ 这种正则会让「跳注释」把后面致盲），每个按代码字符串判密钥路径（B 的让步在
+//   这里生效，另按去一层反斜杠的形态判字面），含空白的再跑整命令级规则并当 shell 命令递归判，递归里一剥壳、一进载体或
+//   替换，让步就关；④ 不靠引号配对，在原始正文里找前后是边界字符的密钥名字面（JS 正则里一个引号就让配对翻面，perl q( ) /
+//   q{ }、ruby %q( ) / %q[ ] 根本不用引号）。process.env.PORT、os.environ、obj?.env、.envoy.yaml、.env/bin 不算。合同到四层为止，
+//   实测不够：perl 脚本从 stdin 读到 __END__ 为止，后面的行脚本自己能从 STDIN 读回来交给 system；node 的正则字面量
+//   /cat 模式 /.source 就是一个不带引号的字符串，execSync 照样执行；qx( )、%x( )、perl 自己的 heredoc、php 标签外的文本
+//   同理——这些写法现状都靠正文逐行按 shell 判拦着。所以 python 系之外的解释器四层之后正文仍按 shell 再判一遍（等于现状
+//   加四层，少的只是误杀没减）；python 没有不带引号的字符串写法，只把注释文本也当一段字面量送审（脚本能把自己的源码
+//   再读出来时注释拿得到）。命中时动词记头行的解释器名。
+//   B 正则字面量只在代码字符串里让一步：解释器 -c / -e 参数的内嵌引号串里，最后一个斜杠之后整段是「否定字符类 + 量词」
+//   （[^\s]*、[^\w]+，类里得有一个转义字母）时，这一段当纯通配 * 看——纯通配本来就不算命中（三轮），目录前缀照旧参与 glob
+//   判据，字面判据照判。合同原文是「跳过 glob 判据」，照字面做会把 '.aws/[^\s]*' 一起放掉（现状靠目录前缀拦得住），所以
+//   取严，只让文件名段退成 *。原始 shell 参数一步不让（cat .[^\s]nv 是真 glob），globHits 本身不动；段前后带字面的
+//   （.[^\s]nv、id_[^\s]*、[^\s]*nv）与类里没有转义字母的（[^x]*）都不算纯段。
+//   C rsync / tar 的 --exclude 值是排除模式、不是读取目标（--exclude '.*' 被当成读点文件）。只在「选项前缀区」里跳过：
+//   动词恰为裸 rsync / tar、整条命令没有冒名迹象（与 cp / mv 同一套判据，名字换掉）；从动词之后逐个 token 看，无参布尔
+//   旗标（逐个对过本机 tar 1.35 / rsync 3.4.1 的 --help）、自带值的 --name=value、带参白名单（tar 的 -f / --file、-C /
+//   --directory，rsync 的 -e / --rsh）连同它的值、--exclude 连同它的值，这四种之外的任何 token——第一个操作数、--、
+//   不认识的选项、带引号或转义的旗标——前缀区到此为止，从它起全部照判，后面再出现 --exclude 也不跳。按位置判、不按
+//   「不认识的选项吞一个词」，是实测逼出来的：rsync 在 POSIXLY_CORRECT 下选项解析停在第一个操作数，之后的 --exclude 与
+//   它的值都成了来源，而那个变量可以早就在环境里；GNU tar 旧式键字母簇里两个带参字母（cfg / cfV）各吞一个词，密钥成了
+//   成员，所以旧式簇只认「全是无参字母」或「无参字母里夹着恰好一个 f、位置不限」（旧式簇的带参字母按出现顺序各吞一个词，
+//   与在簇里的位置无关，实测 cfz / cvfz 都正常成档；带 - 的短旗标簇不一样，带参字母后面的字母是它粘着的值，仍要求它在
+//   末尾）。前缀区里每个词还得是 shell 里原样的一个词：实测
+//   "$@" 展开成零个词、没定义的变量与 {,} 整个词消失、归档名后面粘着 < 或反斜杠，都会让后面的 --exclude 被前一个选项
+//   吞掉、密钥成了成员（合同只要求排除值朴素，这里取严到前缀区里的每个词，单引号里的 $ 也不放——文本可能是从外层
+//   双引号里剥出来的）。冒名迹象比 cp / mv 多四样：HOME= 赋值与命令里出现 popt 配置文件名（实测 rsync 读 $HOME/.popt，
+//   一行别名就把 --exclude 改写成 --files-from），zsh 的全局别名 alias -g（文档行为：能改写任意一个词），以及坐在
+//   xargs / parallel 的引号参数里（模板，运行时填进去的词把位置顶歪，实测）。--exclude-from / --files-from / --include /
+//   --filter、tar 的 -T / -X、rsync 的 -f 读的是文件或另一种规则，永不跳过；rsync 的 -X 是 --xattrs，无参，与 tar 的 -X
+//   只是同字母，在 rsync 的无参表里。tar 的 -T / -X 还能把文件名粘在选项后面写（-T清单、-czT清单、-X排除文件，本机 tar 1.35
+//   实测粘着写照样去读），整个 token 认不出是密钥路径、分开写的同一条却拦得住，所以这一段里 tar 之后的 token 凡是「- 加
+//   若干字母数字、T 或 X、再加一截」的，那一截单拿出来按密钥路径判。这是加拦，不要前缀区那套前提：带路径的 tar、前面
+//   隔着 command / xargs 的 tar 都算，T / X 前面的字母也不对无参表（-s 没进无参表，GNU tar 里它却无参，-sT清单 照样是
+//   读清单）。只管 tar 的这两个字母——grep -e模式、git log -S串、sed -i后缀 这类粘连值不是读文件，不动。
+//   D 参数判据命中时理由后面带上（命中动词=…，触发片段=…），stderr 首行与账本同一份，明文凭据不进这两处。片段按白名单取：
+//   不猜凭据长什么样——按形态列黑名单，连接串里的口令、网址路径段里的令牌、带等号的令牌，换一种写法就漏一种——只留
+//   命中的那个 token（内嵌引号串命中时是那个串）的最后一截：最后一个分隔符之后的部分，前面还有内容就换成 <redacted> 再
+//   接上那个分隔符（<redacted>/client.pem、<redacted>=client.pem），没有分隔符的原样留，以分隔符结尾的退到前一截非空的，
+//   再截到 40 字符。判据要求密钥名或通配模式坐在 token 末尾，最后一截就是被判中的文件名或模式；选项名、主机名、目录
+//   都不留，少一点上下文，换来不用猜哪种写法里藏着凭据。分隔符按名字字符的补集算：ASCII 字母、数字与 _ . - 之外都是
+//   ——/ \ @ : = ; , & 与空白在里面，同样能把口令粘在文件名前面的 % + |（转义过的网址、表单串、竖线分的记录）、引号
+//   括号、全角标点、不带空格的中文、控制字符也在里面；接回去的分隔符不是可见的 ASCII 标点时写成一个空格，所以片段里
+//   没有换行、制表符与全角标点。通配字符 * ? [ ] ! ^ # 与反斜杠只在这一截自己按通配判得中时才算名字字符（.en?、
+//   .en[!x]、.[^\s]nv、id_rsa*、*.pem 原样留）：网址里的 ? 与 # 是查询串与锚点的记号，…/令牌#client.pem 的令牌不许
+//   跟着文件名留下；星号、方括号一样能把口令粘在文件名前面（x;口令*client.pem、[口令]client.pem），无条件算名字字符，
+//   口令就跟着留下。先连反斜杠一起收，判不中再把反斜杠当分隔符收（C:\目录\*.pem 留 *.pem），还判不中只按名字字符收。
+//   「最后一截就是文件名」有两处不成立，所以留下的这一截还得是判据自己认得出的——单拿出来判得中，或连着它前面那段只含
+//   名字字符与斜杠的路径判得中（.aws/credentials、.ssh/ 下的文件名），认不出就只写 <redacted>：.ssh/ 之后的任何非空白
+//   串都算命中，IdentityFile=…/.ssh/id_x,password=口令 的最后一截是口令；tar 粘连的清单名超长时没判就拦，末段是什么
+//   都有可能。key=value 的右值自己判得中时片段就是右值（dd if=密钥名 写的是密钥名，前面不带 <redacted>=）。动词格不套
+//   这条规则——动词位上的词没有「末尾是文件名」这层保证（续行行首、漏写续行符的第二行行首坐的是上一条命令的参数，
+//   -p口令、--选项=口令 都会坐到动词位上）：按没去路径的原词判，原词不以 - 或 + 打头、只含字母、数字与 _ . + - /，去路径
+//   后那一截以字母、数字或下划线打头、不超过 32 个字符，才写这一截，否则写 unknown——先去路径再判，--选项=前半/后半
+//   剩下的后半截就是个朴素词。命令里任何地方有反斜杠紧跟换行（续行）的，动词格一律 unknown：切段不认续行，续行切出来的
+//   段行首本来就不是命令词。动词位上的裸词本身就是口令时与同名命令分不开，是已知边界。两条整命令级规则的理由不变。
+//   判定函数一路把命中的动词、没去路径的原词与判中的 token 带回来，带不回原词的路径动词格写 unknown。括注是旁路：命中
+//   成立之后、落拦停码之前才拼，取片段那一步抛了异常就退成（命中动词=unknown，触发片段=<unavailable>），理由照常返回
+//   ——异常冒到 runFailOpen 等于放行，所以只丢诊断、不丢拦停。
 // 边界：只对命令行里**字面出现**的密钥路径负责。把路径在代码里拼出来的读法（chr() 拼、变量拼接、
 //   $(printf …) 现生成）hook 层原理上拦不住——那一层的防线在人不在闸，别以为这里绿了就没漏。
+//   事先放好的东西同理：闸不读文件系统。rsync 的 popt 别名是这条边界上实测过的一例——同一条命令里的 HOME= 赋值与
+//   出现 popt 配置文件名算冒名迹象、回全判；先用一条命令写好 ~/.popt（一行 rsync alias --exclude --files-from）、下一条
+//   再跑正常模样的 rsync --exclude，这一条命令里看不出任何迹象，与事先放一个同名脚本是一回事（主 Agent 2026-12-03 裁定：
+//   不为它去读文件系统，也不因此撤掉 rsync 这一半）。
 // wrapper 剥壳：剥 sudo/nohup/nice/timeout/env 前缀与 bash -c 引号壳再判——套壳绕闸是已知逃逸
 //   路径（借鉴 codex-base v3），剥出新形态就按新形态重切一遍。
 // 本闸属安全护栏，是地板闸（profile.floor）：任何档位都放行不了（放水不放安全），所以这里根本不问档位。
@@ -315,7 +404,7 @@ function copyMoveSampleTargetIndex(seg, tokens, vi) {
   }
   if (operands.length !== 2) return -1;
   const src = tokens[operands[0]];
-  if (!COPY_MOVE_SAMPLE_SRC.test(src) || tokenHits(src, false)) return -1;
+  if (!COPY_MOVE_SAMPLE_SRC.test(src) || tokenHits(src, false) !== null) return -1;
   return operands[1];
 }
 
@@ -325,8 +414,190 @@ function copyMoveSampleTargetIndex(seg, tokens, vi) {
 // 十轮扩 B1：前一个字符集合加上 ' "——eval '…' / sh -c '…' / 整条被引号包住时，定义紧贴在开引号后面；
 // B2：PATH+= 这类追加写法同样改搜索路径。source / . / hash -p 不在这里（见 checkSimple），它们要按真正的
 // 命令词认，单引号字面里的 source 不算。
-const COPY_MOVE_IMPERSONATION = /(^|[\s;&|(`{'"])((function\s+)?(cp|mv)\s*\(\s*\)|function\s+(cp|mv)([\s{(]|$)|alias\s+(-\S+\s+)*(cp|mv)=|(PATH|BASH_ENV|ENV|LD_[A-Za-z0-9_]+|DYLD_[A-Za-z0-9_]+)\+?=)/;
+// 十二轮扩 C：同一套判据换个名字给 rsync / tar 用，按名字生成，不另抄一份正则。
+function impersonationOf(names) {
+  return new RegExp(`(^|[\\s;&|(\`{'"])((function\\s+)?(${names})\\s*\\(\\s*\\)|function\\s+(${names})([\\s{(]|$)|alias\\s+(-\\S+\\s+)*(${names})=|(PATH|BASH_ENV|ENV|LD_[A-Za-z0-9_]+|DYLD_[A-Za-z0-9_]+)\\+?=)`);
+}
+const COPY_MOVE_IMPERSONATION = impersonationOf('cp|mv');
 let cmdImpersonatesCopyMove = false;
+
+// rsync / tar（十二轮扩 C）：--exclude 的值是排除模式，不是读取目标。只在动词之后的「选项前缀区」里跳过它，形状见头部。
+// 无参表逐项对过本机 GNU tar 1.35 与 rsync 3.4.1 的 --help，只收确实不带参数的。没进表的：带参的（tar 的 g C T X f F
+// L b H V I K N，rsync 的 B e @ T f M）；值只能用 = 粘着给的可选参数项（tar 的 --totals / --backup / --checkpoint 这类，
+// 带 = 时走 --name=value）；读规则文件或改 -T / *-from 读法的（rsync 的 -F / -C / -0，tar 的 --null / --unquote /
+// --exclude-vcs-ignores）；tar 的 -X 读排除文件，不进（rsync 的 -X 是 --xattrs，实测 --help 无参，只是同字母，在 rsync 的
+// 无参表里）；tar 的 -s / -W 在 GNU tar 里无参、在 bsdtar 里带参，同一份闸两种 tar 都会遇到，也不进。拿不准的不进——没进
+// 表的选项只是让前缀区在它那里结束、之后照旧全判。
+const ARCHIVE_VERBS = new Set(['rsync', 'tar']);
+const TAR_NOARG_LETTERS = 'AcdrtuxGnSkUOmpMBiajJzZhPlRvwo';
+const RSYNC_NOARG_LETTERS = 'vqcarRbudlLkKHpEAXogDtUNOJSnWxmIyzhPi846';
+const ARCHIVE_OPTIONS = {
+  tar: {
+    noArgShort: new RegExp(`^-[${TAR_NOARG_LETTERS}]+$`),
+    // 短旗标簇末尾一个带参字母，吞下一个词：-f 归档名、-C 目录
+    argShort: new RegExp(`^-[${TAR_NOARG_LETTERS}]*[fC]$`),
+    argLong: new Set(['--file', '--directory']),
+    noArgLong: new Set([
+      '--catenate', '--concatenate', '--create', '--delete', '--diff', '--compare', '--append', '--test-label',
+      '--list', '--update', '--extract', '--get',
+      '--check-device', '--incremental', '--ignore-failed-read', '--no-check-device', '--no-seek', '--seek', '--sparse',
+      '--exclude-backups', '--exclude-caches', '--exclude-caches-all', '--exclude-caches-under', '--exclude-vcs',
+      '--no-recursion', '--recursion',
+      '--anchored', '--ignore-case', '--no-anchored', '--no-ignore-case', '--no-wildcards',
+      '--no-wildcards-match-slash', '--wildcards', '--wildcards-match-slash',
+      '--keep-directory-symlink', '--keep-newer-files', '--keep-old-files', '--no-overwrite-dir', '--overwrite',
+      '--overwrite-dir', '--recursive-unlink', '--remove-files', '--skip-old-files', '--unlink-first', '--verify',
+      '--ignore-command-error', '--no-ignore-command-error', '--to-stdout',
+      '--clamp-mtime', '--delay-directory-restore', '--touch', '--no-delay-directory-restore', '--no-same-owner',
+      '--no-same-permissions', '--numeric-owner', '--preserve-permissions', '--same-permissions', '--same-owner',
+      '--preserve-order', '--same-order',
+      '--acls', '--no-acls', '--no-selinux', '--no-xattrs', '--selinux', '--xattrs',
+      '--force-local', '--multi-volume', '--read-full-records', '--ignore-zeros',
+      '--old-archive', '--portability', '--posix',
+      '--auto-compress', '--bzip2', '--xz', '--lzip', '--lzma', '--lzop', '--no-auto-compress', '--zstd',
+      '--gzip', '--gunzip', '--ungzip', '--compress', '--uncompress',
+      '--hard-dereference', '--dereference', '--one-file-system', '--absolute-names',
+      '--full-time', '--check-links', '--block-number', '--show-defaults', '--show-omitted-dirs',
+      '--show-snapshot-field-ranges', '--show-transformed-names', '--show-stored-names', '--utc', '--verbose',
+      '--interactive', '--confirmation', '--restrict',
+    ]),
+  },
+  rsync: {
+    noArgShort: new RegExp(`^-[${RSYNC_NOARG_LETTERS}]+$`),
+    // -e 远端 shell
+    argShort: new RegExp(`^-[${RSYNC_NOARG_LETTERS}]*e$`),
+    argLong: new Set(['--rsh']),
+    noArgLong: new Set([
+      '--verbose', '--quiet', '--no-motd', '--checksum', '--archive', '--recursive', '--relative',
+      '--no-implied-dirs', '--backup', '--update', '--inplace', '--append', '--append-verify', '--dirs', '--mkpath',
+      '--links', '--copy-links', '--copy-unsafe-links', '--safe-links', '--munge-links', '--copy-dirlinks',
+      '--keep-dirlinks', '--hard-links', '--perms', '--executability', '--acls', '--xattrs', '--owner', '--group',
+      '--devices', '--copy-devices', '--write-devices', '--specials', '--times', '--atimes', '--open-noatime',
+      '--crtimes', '--omit-dir-times', '--omit-link-times', '--super', '--fake-super', '--sparse', '--preallocate',
+      '--dry-run', '--whole-file', '--one-file-system', '--existing', '--ignore-existing', '--remove-source-files',
+      '--del', '--delete', '--delete-before', '--delete-during', '--delete-delay', '--delete-after',
+      '--delete-excluded', '--ignore-missing-args', '--delete-missing-args', '--ignore-errors', '--force',
+      '--partial', '--delay-updates', '--prune-empty-dirs', '--numeric-ids', '--ignore-times', '--size-only',
+      '--fuzzy', '--compress', '--stats', '--8-bit-output', '--human-readable', '--progress', '--itemize-changes',
+      '--list-only', '--fsync', '--ipv4', '--ipv6',
+    ]),
+  },
+};
+// tar 旧式键字母簇（动词后第一个词、全字母、不带 -）：全是无参字母，或无参字母里夹着恰好一个 f、位置不限（吞下一个词
+// 当归档名——旧式簇的带参字母按出现顺序各吞一个词，实测 cfz / cvfz 都正常成档）。两个 f 或别的带参字母不认。
+const TAR_KEY_NOARG = new RegExp(`^[${TAR_NOARG_LETTERS}]+$`);
+const TAR_KEY_FILE = new RegExp(`^[${TAR_NOARG_LETTERS}]*f[${TAR_NOARG_LETTERS}]*$`);
+
+// 冒名 rsync / tar：函数、别名、改解析的环境变量与 cp / mv 同一套。另有三样不改「rsync 是不是 rsync」、却能让
+// 「--exclude 是不是排除」变掉：rsync 用 popt 解析选项，会读 $HOME/.popt 与 /etc/popt 里的别名——实测一行
+// `rsync alias --exclude --files-from` 就把排除模式位置上的文件当文件清单读走、内容随报错打出来，所以 HOME= 赋值与
+// 命令里出现 popt 配置文件名都算；zsh 的全局别名（alias -g）能改写命令行上任意一个词，也算。
+const ARCHIVE_IMPERSONATION = impersonationOf('rsync|tar');
+const ARCHIVE_OPTION_REWRITE = /(^|[\s;&|(`{'"])(HOME\+?=|alias\s+(-\S+\s+)*-[A-Za-z]*g)|\.popt\b|\/etc\/popt/;
+let cmdImpersonatesArchive = false;
+
+// 解释器 heredoc（十二轮扩 A）：归属动词只认这几个裸名字（python 另认 python2 / python3 与带小版本号的 python3.12），带路径
+// 的不算。动词到操作符之间只许出现各家「不带代码」的旗标：带了 -c / -e / -m / --eval 这类，stdin 就是给内联代码的数据，
+// 内联代码可以把它转手交给 shell——不列黑名单（perl -E、node -p、php -R、-Bc、-e'…' 列不完），表外的一律不认。
+const HEREDOC_INTERPRETERS = new Set(['node', 'nodejs', 'ruby', 'perl', 'php', 'deno', 'bun']);
+const PYTHON_VERB = /^python([23](\.[0-9]+)?)?$/;
+const PYTHON_NOCODE_FLAGS = new Set(['-u', '-B', '-I', '-E', '-s', '-S', '-O', '-OO', '-q', '-b']);
+const NODE_NOCODE_FLAGS = new Set(['--input-type=module', '--input-type=commonjs', '--no-warnings']);
+const HEREDOC_NOCODE_FLAGS = {
+  python: PYTHON_NOCODE_FLAGS, node: NODE_NOCODE_FLAGS, nodejs: NODE_NOCODE_FLAGS, perl: new Set(['-w']), ruby: new Set(['-w']),
+};
+// 头行操作符之后可以接的管道下游：只读 stdin、原样或裁剪后吐出来的纯过滤器。sh / bash、eval / xargs / parallel、awk / sed
+// （自己能执行命令）、另一个解释器都不在里面——解释器的产出管给它们，正文等于换了一道手的 shell 命令。
+const HEREDOC_FILTERS = new Set([
+  'head', 'tail', 'grep', 'egrep', 'fgrep', 'rg', 'sort', 'uniq', 'wc', 'tee', 'cat', 'cut', 'tr', 'jq', 'column', 'nl', 'less', 'more',
+]);
+// 冒名解释器：与 cp / mv 同一套判据。名字除了解释器，还有头行上认的前缀（timeout() { bash; } 之后 timeout 30 python3 的
+// stdin 给了 bash）与管道下游的过滤器（head() { bash; } 同理）。另有几样不改这些名字、却能改掉后面的行怎么读：任何别名
+// 定义（别名的展开文本里可以带半个引号，zsh 的全局别名还能改写任意一个词）、eval（定义可以从变量或文件里现取）、
+// shopt / setopt / unsetopt / emulate（改解析选项）——命令里出现这些词，同样不认解释器 heredoc。
+const INTERPRETER_IMPERSONATION = impersonationOf(
+  `python[0-9.]*|${[...HEREDOC_INTERPRETERS].join('|')}|sudo|nohup|nice|timeout|env|${[...HEREDOC_FILTERS].join('|')}`,
+);
+const PARSE_REWRITE = /(^|[\s;&|(`{'"])(alias|eval|shopt|setopt|unsetopt|emulate)(\s|$)/;
+let cmdImpersonatesInterpreter = false;
+
+// source / . / hash -p 这类按段认出来的冒名迹象（checkSimple 置），三套白名单一起关。
+function markImpersonation() {
+  cmdImpersonatesCopyMove = true;
+  cmdImpersonatesArchive = true;
+  cmdImpersonatesInterpreter = true;
+}
+
+// 一个词在 shell 里是不是「写的什么就是什么」的一个词（十二轮扩 C）：引号外不含 * ? [ ] { } ~ < >，整个词不含 $、
+// 反引号、反斜杠，引号成对。前缀区按位置认选项与值，词数一变位置就全错——实测 "$@" 展开成零个词、没定义的变量与 {,}
+// 整个词消失、归档名后面粘着 <（重定向把下一个词吃掉）或反斜杠（转义空格把两个词并成一个），都会让后面的 --exclude
+// 被前一个带参选项吞掉、密钥成了成员；双引号里的 \" 还会让本文件不认反斜杠的切词与 shell 对不上。单引号里的 $ 也不放：
+// 这段文本可能是从 sh -c "…" 的双引号里剥出来的，外层 shell 照样展开它，展开结果里带一个引号就能把词拆开。
+function inertWord(raw) {
+  let q = null;
+  for (const ch of raw) {
+    if (ch === '$' || ch === '`' || ch === '\\') return false;
+    if (q) { if (ch === q) q = null; continue; }
+    if (ch === '"' || ch === "'") { q = ch; continue; }
+    if ('*?[]{}~<>'.includes(ch)) return false;
+  }
+  return q === null;
+}
+
+// JS 的 \s 比 shell 的空白多（\r \v \f、不间断空格、全角空格……）：shell 里这些是词的一部分，splitTokens 却在那里切开，
+// 能凭空切出一个 --exclude。段里有这类字符就不进前缀区。
+const EXOTIC_SPACE = /[^\S \t\n]/;
+
+// rsync / tar 段的待判 token 列表：只摘掉前缀区里朴素的排除值（--exclude 后面那个词，或整个 --exclude=值）。前缀区从
+// 动词之后开始，token 属于下面四种就继续，否则到此为止、从它起全部照判：无参布尔旗标；自带值的 --name=value；带参
+// 白名单里的选项连同它后面那个词；--exclude 连同它后面那个词。旗标一律按原样比对，带引号、带转义的认不出，回全判。
+function archiveTokensToCheck(seg, tokens, vi, verb) {
+  if (EXOTIC_SPACE.test(seg) || !tokens.slice(0, vi).every(inertWord)) return tokens;
+  const opt = ARCHIVE_OPTIONS[verb];
+  const skip = new Set();
+  let i = vi + 1;
+  // 旧式簇里出现别的带参字母或两个 f 就不认：cfg / cfV 两个带参字母各吞一个词，实测真把后面的密钥归档进去。
+  if (verb === 'tar' && i < tokens.length && /^[A-Za-z]+$/.test(tokens[i])) {
+    if (TAR_KEY_NOARG.test(tokens[i])) i += 1;
+    else if (TAR_KEY_FILE.test(tokens[i]) && i + 1 < tokens.length && inertWord(tokens[i + 1])) i += 2;
+    else return tokens;
+  }
+  while (i < tokens.length && inertWord(tokens[i])) {
+    const raw = tokens[i];
+    if (raw === '--exclude' || opt.argLong.has(raw) || opt.argShort.test(raw)) {
+      if (i + 1 >= tokens.length || !inertWord(tokens[i + 1])) break;
+      if (raw === '--exclude') skip.add(i + 1);
+      i += 2;
+    } else if (raw.startsWith('--exclude=')) {
+      skip.add(i);
+      i += 1;
+    } else if (/^--[A-Za-z0-9][A-Za-z0-9-]*=/.test(raw) || opt.noArgLong.has(raw) || opt.noArgShort.test(raw)) {
+      i += 1;
+    } else {
+      break;
+    }
+  }
+  return skip.size === 0 ? tokens : tokens.filter((_, idx) => !skip.has(idx));
+}
+
+// tar 读文件清单的 -T 与读排除文件的 -X 可以把文件名粘在选项后面写（-T清单、-czT清单、-X排除文件，十二轮扩 C）：整个
+// token 不是密钥路径，粘着的那一截才是，单拿出来判，命中返回那一截。只加拦：tar 作为一个词出现在这一段里（带路径的、
+// 前面隔着 command / xargs 的都算）之后的 token 才看，T / X 前面许任意字母数字——哪些字母无参各家 tar 不一样（-s 在
+// GNU tar 里无参、在 bsdtar 里带参），取宽只会多判。只管这两个字母，别的命令的粘连选项值不碰。超过 glob 模式长度上限的
+// 一截不逐条判、直接算命中：没有哪个清单文件名要写这么长，整段判密钥路径在长串上又是平方的。
+const TAR_GLUED_LIST = /^-[A-Za-z0-9]*?[TX]/;
+function tarGluedFileHit(tokens, vi) {
+  let seen = false;
+  for (let i = vi; i < tokens.length; i += 1) {
+    const bare = shellWordText(tokens[i]);
+    if (!seen) { seen = bare.replace(/^.*\//, '') === 'tar'; continue; }
+    const m = TAR_GLUED_LIST.exec(bare);
+    if (m === null || m[0].length === bare.length) continue;
+    const rest = bare.slice(m[0].length);
+    if (rest.length > GLOB_PATTERN_MAX || SECRET_PATH.test(rest) || globHits(rest) || colonSuffixHits(rest)) return rest;
+  }
+  return null;
+}
 
 // wrapper 剥壳：迭代剥 sudo/nohup/nice/timeout/env 前缀（上限 5 层）。sh -c 引号壳单独处理，
 // 见下面的 SHELL_C_PREFIX（H4）。
@@ -558,23 +829,43 @@ function shellWordText(t) {
   return out;
 }
 
-function tokenHits(raw, scanNested) {
+// 代码字符串里的纯正则段（十二轮扩 B）：最后一个斜杠之后整段是「否定字符类 + 量词」、类里有一个转义字母（[^\s]*、
+// [^\w]+ 这类）。是则返回把这一段换成 * 之后的模式，不是返回 null。正则写法没有指向任何具体密钥名，与纯通配同一个
+// 边界；只换文件名段，目录前缀原样留着参与 glob 判据（'.aws/[^\s]*' 换完是 '.aws/*'，照旧命中）。
+const PURE_REGEX_SEGMENT = /^\[\^[^\]]*\\[sSdDwWnrtbBpP][^\]]*\][*+?]*$/;
+function regexSegmentAsWildcard(s) {
+  const slash = s.lastIndexOf('/');
+  return PURE_REGEX_SEGMENT.test(s.slice(slash + 1)) ? `${s.slice(0, slash + 1)}*` : null;
+}
+
+// 一段代码字符串（解释器 -c / -e 参数里的内嵌引号串）算不算密钥路径：字面判据照判，glob 判据先过纯正则段那一步。
+function codeStringHits(s) {
+  if (SECRET_PATH.test(s)) return true;
+  const wild = regexSegmentAsWildcard(s);
+  return globHits(wild === null ? s : wild);
+}
+
+// 命中时返回判中的那一截（整 token 去引号后的文本；内嵌引号串命中时是那个串），没命中返回 null——拦停诊断要用它
+// （十二轮扩 D）。codeCtx 为真表示这个 token 本身就写在代码字符串里，整 token 的 glob 判据同样先认纯正则段（按代码里
+// 写的原样认，只去最外层引号、不去反斜杠）；原始 shell 参数一律 codeCtx 为假，一步不让。
+function tokenHits(raw, scanNested, codeCtx = false) {
   const t = raw.replace(/^[0-9]*<{1,3}/, '');
   const bare = shellWordText(t);
-  if (SECRET_PATH.test(bare) || globHits(bare) || colonSuffixHits(bare)) return true;
+  const quoted = t.length >= 2 && (t[0] === '"' || t[0] === "'") && t[t.length - 1] === t[0];
+  const wild = codeCtx ? regexSegmentAsWildcard(quoted ? t.slice(1, -1) : t) : null;
+  if (SECRET_PATH.test(bare) || globHits(wild === null ? bare : shellWordText(wild)) || colonSuffixHits(bare)) return bare;
   const eq = bare.indexOf('=');
   if (eq > 0) {
     const val = bare.slice(eq + 1);
-    if (SECRET_PATH.test(val) || globHits(val)) return true;
+    if (SECRET_PATH.test(val) || globHits(val)) return bare;
   }
-  if (!scanNested) return false;
-  const quoted = t.length >= 2 && (t[0] === '"' || t[0] === "'") && t[t.length - 1] === t[0];
+  if (!scanNested) return null;
   const inner = quoted ? t.slice(1, -1) : t;
   for (const m of inner.matchAll(/'([^']*)'|"([^"]*)"/g)) {
     const s = m[1] === undefined ? m[2] : m[1];
-    if (SECRET_PATH.test(s) || globHits(s)) return true;
+    if (codeStringHits(s)) return s;
   }
-  return false;
+  return null;
 }
 
 // 动词是否属于「解释器/求值类」，决定要不要打开嵌套引号扫描（TODO #78）：INTERPRETER_VERBS 里的
@@ -680,30 +971,33 @@ function grepTokensToCheck(tokens, vi) {
 // `X=.env tac y` 不该从赋值那一侧漏出去；动词位自己也要判：命令替换切段后密钥路径会独占一段、
 // 自己坐到动词位上（$(which tac) .env 切完是 ".env" 单独一段，这段里唯一的 token 就在 vi 位），
 // 不判 vi 就是白留了这个绕过口子。grep 一族额外把模式参数从待判列表里摘掉（TODO #79），赋值与
-// 动词位仍照判不受影响；scanNested 只对解释器/求值类动词打开（TODO #78）。
-function checkSimple(seg) {
+// 动词位仍照判不受影响；scanNested 只对解释器/求值类动词打开（TODO #78）。命中时返回 { verb, word, token }——这一段的
+// 命令词、它没去路径的原词与判中的那个 token，给拦停诊断用（十二轮扩 D），没命中返回 null；codeCtx 原样传给 tokenHits，
+// 只有这一段文本本身来自代码字符串时为真。
+function checkSimple(seg, codeCtx = false) {
   const tokens = splitTokens(seg);
   let vi = 0;
   while (vi < tokens.length && /^[A-Za-z_][A-Za-z0-9_]*=/.test(tokens[vi])) vi += 1;
-  if (vi >= tokens.length) return false;
-  const verb = tokens[vi].replace(/["']/g, '').replace(/^.*\//, '');
+  if (vi >= tokens.length) return null;
+  const word = tokens[vi].replace(/["']/g, '');
+  const verb = word.replace(/^.*\//, '');
   // 十轮扩 B2：source / . / hash -p 坐在真正的命令词位上，就能把别处的函数带进来或改写命令表，之后的
   // cp / mv 都不再可信。按段判（不按整条正则扫），单引号字面里的 source 只是参数，碰不到这里（SE-160）；
   // 段按书写顺序判，这一段之前的 cp 照旧，之后的回全判——跟 shell 实际执行顺序一致。
   if (verb === 'source' || verb === '.' || (verb === 'hash' && tokens.slice(vi + 1).some((t) => /^-[A-Za-z]*p/.test(t)))) {
-    cmdImpersonatesCopyMove = true;
+    markImpersonation();
   }
   // 十一轮扩 M1：builtin / command 前缀只是绕开函数查找，source / . 照样把外部脚本带进当前 shell；trap 的
   // DEBUG / EXIT / ERR / RETURN 动作会在之后每条命令前后执行，动作里的 source / . 同理。
   if (verb === 'builtin' || verb === 'command') {
     const next = tokens.slice(vi + 1).find((t) => !t.startsWith('-'));
-    if (next !== undefined && /^(source|\.)$/.test(next.replace(/["']/g, ''))) cmdImpersonatesCopyMove = true;
+    if (next !== undefined && /^(source|\.)$/.test(next.replace(/["']/g, ''))) markImpersonation();
   }
   if (verb === 'trap' && tokens.slice(vi + 1).some((t) => /^(DEBUG|EXIT|ERR|RETURN)$/.test(t.replace(/["']/g, '')))) {
     const action = tokens.slice(vi + 1).find((t) => !t.startsWith('-'));
-    if (action !== undefined && /(^|[\s;&|(])(source|\.)\s/.test(action.replace(/^["']|["']$/g, ''))) cmdImpersonatesCopyMove = true;
+    if (action !== undefined && /(^|[\s;&|(])(source|\.)\s/.test(action.replace(/^["']|["']$/g, ''))) markImpersonation();
   }
-  if (isAllowedVerb(verb, tokens, vi)) return false;
+  if (isAllowedVerb(verb, tokens, vi)) return null;
   const scanNested = isNestedQuoteVerb(verb, tokens, vi);
   let checkTokens = tokens;
   if (GREP_VERBS.has(verb)) {
@@ -714,8 +1008,18 @@ function checkSimple(seg) {
     // 定义或改解析的赋值（cmdImpersonatesCopyMove），否则不进白名单、全判。
     const ti = copyMoveSampleTargetIndex(seg, tokens, vi);
     if (ti !== -1) checkTokens = tokens.filter((_, i) => i !== ti);
+  } else if (ARCHIVE_VERBS.has(verb) && tokens[vi].replace(/["']/g, '') === verb && !cmdImpersonatesArchive) {
+    // 十二轮扩 C：前缀区里朴素的排除值不判，其余 token、赋值、动词位照判（tar -czf o.tgz --exclude '.*' .env 仍拦）。
+    // 动词 token 必须恰为裸 rsync / tar，整条命令不许有冒名迹象（cmdImpersonatesArchive），否则不进前缀区、全判。
+    checkTokens = archiveTokensToCheck(seg, tokens, vi, verb);
   }
-  return checkTokens.some((t) => tokenHits(t, scanNested));
+  for (const t of checkTokens) {
+    const hit = tokenHits(t, scanNested, codeCtx);
+    if (hit !== null) return { verb, word, token: hit };
+  }
+  // 十二轮扩 C：tar 的 -T / -X 粘着文件名写时整个 token 认不出，粘着的那一截单拿出来判——加拦，不看冒名与前缀区。
+  const glued = tarGluedFileHit(tokens, vi);
+  return glued === null ? null : { verb, word, token: glued };
 }
 
 // 一个参数 token 是否整体被一对配对引号包住（首尾同一种引号字符，长度至少 2）——H5 判「这个
@@ -748,49 +1052,59 @@ function carrierHits(seg, depth) {
   const tokens = splitTokens(seg);
   let vi = 0;
   while (vi < tokens.length && /^[A-Za-z_][A-Za-z0-9_]*=/.test(tokens[vi])) vi += 1;
-  if (vi >= tokens.length) return false;
+  if (vi >= tokens.length) return null;
   // 十轮扩 B1：动词位本身是一整段带空白的引号串（整条命令被引号包住），这段文本跟载体的引号参数同形，
   // 一样去引号重扫——不然里面的冒名定义与 cp 只被当成一个不透明 token（SE-154）。
   if (isFullyQuoted(tokens[vi]) && /\s/.test(tokens[vi])) return scanSegments(tokens[vi].slice(1, -1), depth + 1);
   const verb = tokens[vi].replace(/["']/g, '').replace(/^.*\//, '');
-  if (!isCommandCarrier(verb, tokens, vi)) return false;
+  if (!isCommandCarrier(verb, tokens, vi)) return null;
+  // 十二轮扩 C：xargs / parallel 的引号参数是模板，运行时把输入填进占位词（-I 指定的词、{}），里面的词数与位置不再是
+  // 写出来的样子——实测 xargs -I X sh -c 'tar … --exclude X --exclude 密钥' 喂一行「a -g」就把密钥归档进去。进了这两个
+  // 载体，rsync / tar 的前缀区不再认。
+  if (verb === 'xargs' || verb === 'parallel') cmdImpersonatesArchive = true;
   for (let i = vi + 1; i < tokens.length; i += 1) {
     const t = tokens[i];
     if (!isFullyQuoted(t)) continue;
-    if (scanSegments(t.slice(1, -1), depth + 1)) return true;
+    const hit = scanSegments(t.slice(1, -1), depth + 1);
+    if (hit) return hit;
   }
-  return false;
+  return null;
 }
 
 // 管道段是否含密钥路径 token（H2）：不看动词放不放行，只看这一段里有没有任意 token 命中密钥路径
 // ——`git ls-files -z .env` 的 git ls-files 本身是放行的，但段里字面出现的 .env 仍要能被后面的
-// 管道级规则看到。
+// 管道级规则看到。有则返回判中的那一截，没有返回 null。
 function segmentHasSecretToken(seg) {
   const tokens = splitTokens(seg);
   let vi = 0;
   while (vi < tokens.length && /^[A-Za-z_][A-Za-z0-9_]*=/.test(tokens[vi])) vi += 1;
   const verb = vi < tokens.length ? tokens[vi].replace(/["']/g, '').replace(/^.*\//, '') : '';
   const scanNested = vi < tokens.length && isNestedQuoteVerb(verb, tokens, vi);
-  return tokens.some((t) => tokenHits(t, scanNested));
+  for (const t of tokens) {
+    const hit = tokenHits(t, scanNested);
+    if (hit !== null) return hit;
+  }
+  return null;
 }
 
 // 后面这一段是否把前面的密钥路径转发给了读内容的命令（H2）：动词是 xargs/parallel，且它转发的
 // 内嵌命令词（跳过选项）里有一个不在放行表里——`xargs -0 cat` 的 cat、`xargs head` 的 head。
 // 纯读 stdin、段内没有别的命令词的（`wc -l` 只有 -l 这个选项）不算，不是见 xargs 就拦，是拦
-// 「转发的内嵌命令不在放行表」。
+// 「转发的内嵌命令不在放行表」。触发时返回这一段没去路径的命令词（拦停诊断按原词判动词格），不触发返回 null。
 function laterSegmentTriggersBlock(seg) {
   const tokens = splitTokens(seg);
   let vi = 0;
   while (vi < tokens.length && /^[A-Za-z_][A-Za-z0-9_]*=/.test(tokens[vi])) vi += 1;
-  if (vi >= tokens.length) return false;
-  const verb = tokens[vi].replace(/["']/g, '').replace(/^.*\//, '');
-  if (verb !== 'xargs' && verb !== 'parallel') return false;
+  if (vi >= tokens.length) return null;
+  const word = tokens[vi].replace(/["']/g, '');
+  const verb = word.replace(/^.*\//, '');
+  if (verb !== 'xargs' && verb !== 'parallel') return null;
   for (let i = vi + 1; i < tokens.length; i += 1) {
     const bare = tokens[i].replace(/["']/g, '');
     if (bare.startsWith('-')) continue;
-    if (!isAllowedVerb(bare, tokens, i)) return true;
+    if (!isAllowedVerb(bare, tokens, i)) return word;
   }
-  return false;
+  return null;
 }
 
 // 按管道分链（H2）：`|`（非 `||`）连出的段算一条链，其余分隔符（; && || & 换行 反引号 $( )）都
@@ -827,19 +1141,22 @@ function splitChains(cmd) {
 
 // 管道洗白检测（H2）：一条链里，前面某段出现过密钥路径 token 之后，后面任一段触发
 // laterSegmentTriggersBlock 就整条拦；单段（没有管道）的链直接跳过。每段先剥一次壳
-// （sudo xxx | yyy 这类），与 scanSegments 对单段的处理口径一致。
+// （sudo xxx | yyy 这类），与 scanSegments 对单段的处理口径一致。命中时带回转发那一段的动词（xargs / parallel）、它没去
+// 路径的原词（laterSegmentTriggersBlock 触发时返回的就是它）与前面那段判中的 token。
 function pipelineForwardHits(cmd) {
   for (const chain of splitChains(cmd)) {
     if (chain.length < 2) continue;
     const segs = chain.map((seg) => stripWrappers(seg));
     for (let i = 0; i < segs.length - 1; i += 1) {
-      if (!segmentHasSecretToken(segs[i])) continue;
+      const token = segmentHasSecretToken(segs[i]);
+      if (token === null) continue;
       for (let j = i + 1; j < segs.length; j += 1) {
-        if (laterSegmentTriggersBlock(segs[j])) return true;
+        const word = laterSegmentTriggersBlock(segs[j]);
+        if (word !== null) return { verb: word.replace(/^.*\//, ''), word, token };
       }
     }
   }
-  return false;
+  return null;
 }
 
 // 从 start（指向 `$(` 的 `(` 之后，或开头反引号之后）找替换的结尾，返回结尾字符下标，找不到返回 -1。
@@ -917,8 +1234,10 @@ function substitutionArgHits(cmd, depth) {
       let inner = cmd.slice(innerStart, end);
       // 十轮扩 A2：反引号体里 \` \\ \$ 是下一层的转义，去一层再递归，嵌套的 \`…\` 才成为内层替换
       if (!isDollar) inner = inner.replace(/\\([`\\$])/g, '$1');
-      if (depth < 3 && scanSegments(inner, depth + 1)) return true;
-      if (found === -1 && depth < 3 && scanSegments(inner.replace(/["']/g, ''), depth + 1)) return true;
+      if (depth < 3) {
+        const deep = scanSegments(inner, depth + 1) || (found === -1 ? scanSegments(inner.replace(/["']/g, ''), depth + 1) : null);
+        if (deep) return deep;
+      }
       for (const t of splitTokens(cmd.slice(scanned, i).replace(/["']/g, ''))) {
         if (t.replace(/@/g, '') !== '') tokens.push(t);
       }
@@ -926,7 +1245,12 @@ function substitutionArgHits(cmd, depth) {
       if (vi < tokens.length) {
         const verb = tokens[vi].replace(/^.*\//, '');
         // 判替换文本里的 token 前去掉一层反斜杠：`echo \".env\"` 的输出就是带引号的 .env（SE-149）
-        if (!isAllowedVerb(verb, tokens, vi) && splitTokens(inner.replace(/\\(.)/g, '$1')).some((t) => tokenHits(t, false))) return true;
+        if (!isAllowedVerb(verb, tokens, vi)) {
+          for (const t of splitTokens(inner.replace(/\\(.)/g, '$1'))) {
+            const hit = tokenHits(t, false);
+            if (hit !== null) return { verb, word: tokens[vi], token: hit };
+          }
+        }
       }
       tokens.push(SUBST_PLACEHOLDER);
       i = end;
@@ -937,36 +1261,467 @@ function substitutionArgHits(cmd, depth) {
     if (ch === '"' || ch === "'") { q = ch; continue; }
     if (/[;&|\n()]/.test(ch)) { tokens = []; scanned = i + 1; }
   }
-  return false;
+  return null;
 }
 
 // 切分与剥壳互为下一轮的输入：`bash -c "tac .env; cat x"` 剥完壳里面还是一串带分隔符的命令，
 // 剥出新形态就重切一遍（上限 3 层，免得畸形输入把递归拖垮）。管道洗白检测（H2）与命令载体重扫
 // （H5）都挂在这层：前者对整条 cmd 判一次（含递归下沉后的子命令，嵌在载体引号里的管道也照得到），
 // 后者对每个已经落到「没有壳可剥」的简单命令段再判一次。
-function scanSegments(cmd, depth) {
-  if (pipelineForwardHits(cmd)) return true;
-  if (substitutionArgHits(cmd, depth)) return true;
+// 命中时返回 { verb, word, token }——实际命中那一段的动词、它没去路径的原词与判中的 token（取不到原词的路径不带 word，
+// 动词格写 unknown）；整命令级规则在下层命中时返回 { ruleReason }，带回
+// 的是规则自己的理由。没命中返回 null。codeCtx：这段文本本身来自代码字符串时为真，只管到本层切出来的简单命令——剥掉
+// 壳、进了载体或命令替换，里面就是原始 shell 参数，一律为假。
+function scanSegments(cmd, depth, codeCtx = false) {
+  const chained = pipelineForwardHits(cmd) || substitutionArgHits(cmd, depth);
+  if (chained) return chained;
   for (const seg of splitSimple(cmd)) {
     const bare = stripWrappers(seg);
     if (bare !== seg && depth < 3) {
-      if (scanSegments(bare, depth + 1)) return true;
+      const inner = scanSegments(bare, depth + 1);
+      if (inner) return inner;
       continue;
     }
-    if (checkSimple(bare)) return true;
-    if (depth < 3 && carrierHits(bare, depth)) return true;
+    const hit = checkSimple(bare, codeCtx && bare === seg) || (depth < 3 ? carrierHits(bare, depth) : null);
+    if (hit) return hit;
   }
-  return false;
+  return null;
+}
+
+// heredoc 整理（十二轮扩 A-1）：进切词之前把 heredoc 正文从外层流里拿出来。返回 { shell, docs, loose }——shell 是外层流（头行
+// 去掉操作符与定界符，正文与结束符行不在里面，注释里的引号字符拿掉），docs 按出现顺序一项一个 heredoc：{ verb, quoted,
+// body }，verb 非 null 表示头行形状认得出是解释器 heredoc（冒名迹象要等外层流判完才齐，由调用方再看一眼）；loose 是第一个
+// 认不出定界符的 <<（<<1、<<E.F）所在行之后的全部原文，没有就是空串——真 shell 里它照样是 heredoc、正文照样先展开，正文
+// 到哪为止这里却说不准，行仍留在外层流里按 shell 判，调用方另把这一截按没加引号的正文扫一遍替换。引号态与下游
+// 三个切词器同一种认法（不认反斜杠、不认嵌套），两边看到的是同一条外层流；凡是这种认法可能与真 shell 对不上的写法，
+// 一出现就把 taint 置真，之后只提正文、不再认解释器（头部列了实测逼出这条的四种写法）。allowInterpreter 为假时只提正文。
+const HEREDOC_OP = /<<(-?)[ \t]*(?:'([A-Za-z_][A-Za-z0-9_-]*)'|"([A-Za-z_][A-Za-z0-9_-]*)"|\\([A-Za-z_][A-Za-z0-9_-]*)|([A-Za-z_][A-Za-z0-9_-]*))(?=$|[ \t;&|<>()])/y;
+// 不带引号与嵌套的替换 / 变量引用（$(git rev-parse --show-toplevel)、${ROOT}）：里面没有能让引号态走偏的东西，不算 taint。
+const SIMPLE_SUBST = /\$\([A-Za-z0-9_ ./:=@%+,-]*\)/y;
+const SIMPLE_PARAM = /\$\{[A-Za-z_][A-Za-z0-9_]*\}/y;
+const SHELL_KEYWORDS = new Set([
+  'if', 'then', 'elif', 'else', 'fi', 'for', 'while', 'until', 'do', 'done', 'case', 'esac', 'select', 'function', 'coproc', '[[', ']]',
+]);
+// 制表与换行之外的控制字符、落单的代理字符：这条命令交到 shell 手里时是什么字节说不准（截断、替换），行与结束符对不上。
+const CONTROL_CHAR = /[\u0000-\u0008\u000b-\u001f\u007f]/;
+const LONE_SURROGATE = /[\uD800-\uDFFF]/u;
+function liftHeredocs(cmd, allowInterpreter) {
+  if (!cmd.includes('<<') && !cmd.includes('#')) return { shell: cmd, docs: [], loose: '' };
+  const lines = cmd.split('\n');
+  const out = [];
+  const docs = [];
+  let q = null;
+  let looseFrom = -1;
+  let taint = !allowInterpreter || CONTROL_CHAR.test(cmd) || LONE_SURROGATE.test(cmd);
+  for (let li = 0; li < lines.length; li += 1) {
+    const line = lines[li];
+    const pending = [];
+    // 行首还在引号里、或行里有 shell 不当空白的空白字符（回车、不间断空格）：这一行的头行形状不可信
+    const lineClean = q === null && !EXOTIC_SPACE.test(line);
+    let outLine = '';
+    let segStart = 0;
+    let pipeHasDoc = false;
+    let hasHash = false;
+    let word = '';
+    let plain = true;
+    const endWord = () => {
+      if (plain && SHELL_KEYWORDS.has(word)) taint = true;
+      word = '';
+      plain = true;
+    };
+    for (let i = 0; i < line.length; i += 1) {
+      const ch = line[i];
+      if (q === "'") { outLine += ch; if (ch === "'") q = null; continue; }
+      if (ch === '\\' || ch === '`') taint = true;
+      else if (ch === '$' && (line[i + 1] === '(' || line[i + 1] === '{' || line[i + 1] === '[')) {
+        const re = line[i + 1] === '(' ? SIMPLE_SUBST : SIMPLE_PARAM;
+        re.lastIndex = i;
+        const m = re.exec(line);
+        if (m) { outLine += m[0]; word += m[0]; i += m[0].length - 1; continue; }
+        taint = true;
+      }
+      if (q === '"') { outLine += ch; if (ch === '"') q = null; continue; }
+      if (ch === '"' || ch === "'") {
+        if (ch === "'" && line[i - 1] === '$') taint = true; // $'…' 里的 \' 不收口
+        q = ch; plain = false; outLine += ch;
+        continue;
+      }
+      if (ch === '#') {
+        hasHash = true;
+        // 词首的 # 到行尾是注释：里面不认操作符，引号字符拿掉（不改引号态），文本留在流里照常送审
+        if (i === 0 || ' \t;&|()<>'.includes(line[i - 1])) { outLine += line.slice(i).replace(/["']/g, ''); break; }
+      }
+      if (ch === '<' && line[i + 1] === '<') {
+        endWord();
+        if (line[i + 2] === '<') { // <<< 是 here-string
+          if (line[i + 3] === '<') taint = true;
+          outLine += '<<<'; i += 2;
+          continue;
+        }
+        HEREDOC_OP.lastIndex = i;
+        const m = HEREDOC_OP.exec(line);
+        // <<~、<<2、<<P"Y"、<<'E OF'：不认，整段留在外层流；真 shell 里它多半仍是 heredoc，后面的行是谁的正文说不准了
+        if (!m) { taint = true; if (looseFrom === -1) looseFrom = li + 1; outLine += '<<'; i += 1; continue; }
+        let verb = null;
+        // 操作符前面得是空白：3<<'PY' 是接到 3 号描述符上的 heredoc，stdin 另有来源（上游管道喂进来的代码可以把它读出来执行）
+        if (!taint && lineClean && !pipeHasDoc && (line[i - 1] === ' ' || line[i - 1] === '\t')) {
+          const owner = heredocOwnerVerb(line.slice(segStart, i));
+          if (owner !== null && heredocTailOk(line.slice(i + m[0].length))) verb = owner;
+        }
+        pipeHasDoc = true;
+        pending.push({ delim: m[2] ?? m[3] ?? m[4] ?? m[5], quoted: m[5] === undefined, strip: m[1] === '-', verb });
+        outLine += ' ';
+        i += m[0].length - 1;
+        continue;
+      }
+      if (ch === '(' || ch === ')' || ch === '{' || ch === '}') taint = true;
+      if (ch === ';') { endWord(); segStart = i + 1; pipeHasDoc = false; }
+      else if (ch === '&') {
+        endWord();
+        if (line[i + 1] === '&') { outLine += '&&'; i += 1; segStart = i + 1; pipeHasDoc = false; continue; }
+        if (line[i + 1] !== '>' && line[i - 1] !== '>') { segStart = i + 1; pipeHasDoc = false; }
+      } else if (ch === '|') {
+        endWord();
+        if (line[i + 1] === '|') { outLine += '||'; i += 1; segStart = i + 1; pipeHasDoc = false; continue; }
+        if (line[i + 1] === '&') { outLine += '|&'; i += 1; segStart = i + 1; continue; }
+        segStart = i + 1;
+      } else if (' \t<>()'.includes(ch)) endWord();
+      else word += ch;
+      outLine += ch;
+    }
+    endWord();
+    out.push(outLine);
+    if (pending.length === 0) continue;
+    // 头行整行都得认得出：收尾时引号没闭合、行里有反斜杠（续行）这类，真 shell 的正文不从下一行开始
+    if (q !== null) taint = true;
+    for (const hd of pending) {
+      if (taint || hasHash) hd.verb = null;
+      const start = li + 1;
+      let end = -1;
+      let joined = false;
+      for (let k = start; k < lines.length; k += 1) {
+        if ((hd.strip ? lines[k].replace(/^\t+/, '') : lines[k]) === hd.delim) { end = k; break; }
+        if (!hd.quoted && lines[k].endsWith('\\')) joined = true;
+      }
+      // 找不到结束符：正文取到末尾；定界符没加引号而正文有行以反斜杠结尾：bash 先拼续行再比结束符，边界说不准
+      if (end === -1 || joined) { taint = true; hd.verb = null; }
+      const last = end === -1 ? lines.length : end;
+      docs.push({ verb: hd.verb, quoted: hd.quoted, body: lines.slice(start, last).join('\n') });
+      li = last;
+    }
+  }
+  return { shell: out.join('\n'), docs, loose: looseFrom === -1 ? '' : lines.slice(looseFrom).join('\n') };
+}
+
+// 头行上操作符之前那一截（从最近的分隔符起）是不是「解释器 + 无代码旗标 [+ 单独的 - + 脚本参数]」（A-2 第 1、3、4 条）：
+// 是则返回解释器名，否则 null。前缀只认不带选项的 sudo / nohup / env、nice [-n N]、timeout 时长，与值是原样一个词的赋值；
+// 动词、旗标都按原样比对，带引号的、带路径的认不出。重定向、替换、转义、# 出现在这一截里一律不认。
+function heredocOwnerVerb(prefix) {
+  if (/[<>`#\\]|\$\(/.test(prefix)) return null;
+  const tokens = splitTokens(prefix);
+  let vi = 0;
+  for (let guard = 0; guard < 8 && vi < tokens.length; guard += 1) {
+    const w = tokens[vi];
+    if (/^[A-Za-z_][A-Za-z0-9_]*=/.test(w)) {
+      if (!inertWord(w)) return null;
+      vi += 1;
+    } else if (w === 'sudo' || w === 'nohup' || w === 'env') vi += 1;
+    else if (w === 'nice') vi += tokens[vi + 1] === '-n' && /^[0-9]+$/.test(tokens[vi + 2] || '') ? 3 : 1;
+    else if (w === 'timeout' && /^[0-9]+[smhd]?$/.test(tokens[vi + 1] || '')) vi += 2;
+    else break;
+  }
+  const verb = tokens[vi];
+  if (verb === undefined) return null;
+  const python = PYTHON_VERB.test(verb);
+  if (!python && !HEREDOC_INTERPRETERS.has(verb)) return null;
+  const flags = HEREDOC_NOCODE_FLAGS[python ? 'python' : verb];
+  for (let i = vi + 1; i < tokens.length; i += 1) {
+    if (tokens[i] === '-') return verb; // - 之后是脚本自己的参数，留在头行里照常送审
+    if (flags === undefined || !flags.has(tokens[i])) return null;
+  }
+  return verb;
+}
+
+// 头行上操作符之后、到这条管道结束（; && || & 或行尾）那一截是不是白名单形状（A-2 第 5 条）：解释器这一段只许输出重定向
+// 到普通文件或描述符；管道（| 与 |&）后面每一段的动词按原样在纯过滤器表里；最后一段不许空着（悬空管道，下游在结束符之后
+// 的行）。引号外出现 < 或 $ 不认（输入重定向、第二个 heredoc、展开）；重定向只认 1、2 号描述符（0>&1 会把 stdin 换掉），
+// 目标只认朴素的路径，/dev/tcp 这类不算普通文件。
+const REDIRECT_TARGET = /^(&[0-9-]|[A-Za-z0-9_./:@%+,=~-]+)$/;
+function heredocTailOk(rest) {
+  const segs = [];
+  let cur = '';
+  let q = null;
+  for (let i = 0; i < rest.length; i += 1) {
+    const ch = rest[i];
+    if (q) { cur += ch; if (ch === q) q = null; continue; }
+    if (ch === '"' || ch === "'") { q = ch; cur += ch; continue; }
+    if (ch === '<' || ch === '$') return false;
+    if (ch === ';') break;
+    if (ch === '&') {
+      if (rest[i + 1] !== '>' && rest[i - 1] !== '>') break;
+    } else if (ch === '|') {
+      if (rest[i + 1] === '|') break;
+      if (rest[i + 1] === '&') i += 1;
+      segs.push(cur); cur = '';
+      continue;
+    }
+    cur += ch;
+  }
+  if (q !== null) return false;
+  segs.push(cur);
+  for (let s = 0; s < segs.length; s += 1) {
+    const tokens = splitTokens(segs[s]);
+    if (s > 0 && (tokens.length === 0 || !HEREDOC_FILTERS.has(tokens[0]))) return false;
+    for (let k = s > 0 ? 1 : 0; k < tokens.length; k += 1) {
+      const m = /^(?:[12]?>>?|&>>?)(.*)$/.exec(tokens[k]);
+      if (!m) {
+        if (s === 0) return false;
+        continue;
+      }
+      if (m[1] === '') k += 1;
+      const target = m[1] === '' ? tokens[k] : m[1];
+      if (target === undefined || !REDIRECT_TARGET.test(target) || /^\/(dev\/(tcp|udp)|proc)\//.test(target)) return false;
+    }
+  }
+  return true;
+}
+
+// 定界符没加引号的 heredoc 正文里，$( ) 与反引号由 shell 先展开，正文里的引号挡不住（A-3 第 2 层）：每个替换的文本跑整
+// 命令级规则、当一条命令递归判、再逐 token 判——替换的产出会原样落进代码，不管它前面是什么词。
+function heredocSubstitutionHits(body) {
+  for (let i = 0; i < body.length; i += 1) {
+    const isDollar = body[i] === '$' && body[i + 1] === '(';
+    if (!isDollar && body[i] !== '`') continue;
+    const start = i + (isDollar ? 2 : 1);
+    const found = substitutionEnd(body, start, !isDollar);
+    const end = found === -1 ? body.length : found;
+    let inner = body.slice(start, end);
+    if (!isDollar) inner = inner.replace(/\\([`\\$])/g, '$1');
+    for (const r of RULES) {
+      if (r.re.test(inner)) return { ruleReason: r.reason };
+    }
+    const deep = scanSegments(inner, 1);
+    if (deep) return deep;
+    for (const t of splitTokens(inner.replace(/\\(.)/g, '$1').replace(/[()]/g, ' '))) {
+      const hit = tokenHits(t, false);
+      if (hit !== null) return { token: hit };
+    }
+    i = end;
+  }
+  return null;
+}
+
+// 代码里的字符串字面量（A-3 第 3 层）：单 / 双引号（到行尾为止，反斜杠续行拼起来）、三引号、反引号模板（可跨行），前面
+// 粘着的 r / b / f 前缀与后面粘着的标点不碍事；字面量里再嵌的引号串（f-string 的 {…}、模板的 ${…}）另提一遍。不跳块注释。
+// python 的 # 到行尾是注释，注释文本当一段字面量送审。线性一遍、不递归。
+function codeLiterals(code, python) {
+  const out = [];
+  const push = (s) => {
+    out.push(s);
+    if (!/['"]/.test(s)) return;
+    for (const m of s.matchAll(/'([^'\n]*)'|"([^"\n]*)"/g)) out.push(m[1] === undefined ? m[2] : m[1]);
+  };
+  const n = code.length;
+  let i = 0;
+  while (i < n) {
+    const ch = code[i];
+    if (python && ch === '#') {
+      let j = code.indexOf('\n', i);
+      if (j === -1) j = n;
+      push(code.slice(i + 1, j));
+      i = j;
+      continue;
+    }
+    if (ch !== "'" && ch !== '"' && ch !== '`') { i += 1; continue; }
+    const triple = ch !== '`' && code[i + 1] === ch && code[i + 2] === ch;
+    const multiline = triple || ch === '`';
+    let j = i + (triple ? 3 : 1);
+    let buf = '';
+    while (j < n) {
+      const c = code[j];
+      if (c === '\\' && j + 1 < n) {
+        if (code[j + 1] !== '\n') buf += c + code[j + 1];
+        j += 2;
+        continue;
+      }
+      if (c === '\n' && !multiline) break;
+      if (c === ch && (!triple || (code[j + 1] === ch && code[j + 2] === ch))) break;
+      buf += c;
+      j += 1;
+    }
+    push(buf);
+    i = j + (triple ? 3 : 1);
+  }
+  return out;
+}
+
+// 一个字面量怎么判：按代码字符串判密钥路径（纯正则段的让步在这里生效），另按去一层反斜杠的形态判字面（JS 里 '.\env'
+// 就是那个文件名）；含空白的再跑整命令级规则、当 shell 命令递归判（第一层仍是代码字符串上下文）。超过 glob 模式长度上限的
+// 不整段判路径——整段判在一长串 a/a/a/… 上是平方的（实测 300KB 正文 0.7 秒），而密钥名字面有第 4 层线性接着。
+const LITERAL_PATH_MAX = GLOB_PATTERN_MAX;
+function literalHits(lit) {
+  if (lit.length <= LITERAL_PATH_MAX && (codeStringHits(lit) || SECRET_PATH.test(lit.replace(/\\(.)/gs, '$1')))) return { token: lit };
+  if (!/\s/.test(lit)) return null;
+  for (const r of RULES) {
+    if (r.re.test(lit)) return { ruleReason: r.reason };
+  }
+  return scanSegments(lit, 1, true);
+}
+
+// 不靠引号配对的原始字面扫描（A-3 第 4 层）：密钥名字面，前面是边界字符（不是名字字符，也不是 . ) ] } ? ! $ -，所以
+// process.env、obj?.env、f().env、{...env} 都不算），后面是空白、引号、收尾的括号或标点（.envoy、.env/bin 不算）。
+// 名字段的字符集与前界互不相交，每一串只起一次头，线性。
+const RAW_SECRET_LITERAL = new RegExp(
+  '(^|[^A-Za-z0-9_.)\\]}?!$-])' +
+  '(\\.env(?:\\.[A-Za-z0-9_-]+)?|id_rsa[A-Za-z0-9_.-]*|id_ed25519[A-Za-z0-9_.-]*|[A-Za-z0-9_.-]*\\.(?:pem|ppk)' +
+  '|credentials\\.json|\\.aws/credentials|\\.ssh/[A-Za-z0-9_.-]+)' +
+  '(?=$|[\\s\'"`)\\]},;<>|&\\\\:#!?*+^%~@=])',
+);
+
+// 解释器 heredoc 的正文（A-3）：四层任一层命中即拦，命中的动词记头行的解释器名。python 系之外四层之后正文仍按 shell
+// 再判一遍——perl 的 __END__ 之后、node 的正则字面量、qx( ) / %x( )、php 标签外的文本都是不带引号却拿得到的字符串。
+function interpreterBodyHits(doc) {
+  const { verb, body } = doc;
+  const own = (hit) => (hit && !hit.ruleReason ? { verb, word: verb, token: hit.token } : hit);
+  for (const r of RULES) {
+    if (r.re.test(body)) return { ruleReason: r.reason };
+  }
+  if (!doc.quoted) {
+    const hit = heredocSubstitutionHits(body);
+    if (hit) return own(hit);
+  }
+  const python = PYTHON_VERB.test(verb);
+  for (const lit of codeLiterals(body, python)) {
+    const hit = literalHits(lit);
+    if (hit) return own(hit);
+  }
+  const raw = RAW_SECRET_LITERAL.exec(body);
+  if (raw) return { verb, word: verb, token: raw[2] };
+  return python ? null : own(shellStreamHits(body, 1));
+}
+
+// 一段 shell 命令流（非解释器 heredoc 的正文）：照现有判据判，与外层流同一个深度起算；里面再套的 heredoc 同样先提出来
+// 各判各的（只提正文、不认解释器），层数封顶，超了整段照原样判——里面还有没有没加引号的 heredoc 已经分不出来，带 << 的
+// 整段按没加引号的正文再扫一遍替换；认不出定界符的 << 之后那一截（loose）同理。
+const HEREDOC_NEST_MAX = 3;
+function shellStreamHits(text, level) {
+  if (level >= HEREDOC_NEST_MAX) return scanSegments(text, 0) || (text.includes('<<') ? heredocSubstitutionHits(text) : null);
+  const { shell, docs, loose } = liftHeredocs(text, false);
+  const hit = scanSegments(shell, 0) || (loose ? heredocSubstitutionHits(loose) : null);
+  if (hit) return hit;
+  for (const doc of docs) {
+    const inner = plainHeredocHits(doc, level + 1);
+    if (inner) return inner;
+  }
+  return null;
+}
+
+// 非解释器 heredoc 的正文：按 shell 判；定界符没加引号的，正文交给命令之前先被外层 shell 展开一遍，正文里的引号挡不住
+// （cat <<EOF 接一行 echo '$(cat 密钥)'，单引号里的替换照样执行）——A-3 第 2 层那一遍不只解释器 heredoc 做。
+function plainHeredocHits(doc, level) {
+  return shellStreamHits(doc.body, level) || (doc.quoted ? null : heredocSubstitutionHits(doc.body));
+}
+
+// 整条命令：先整理出外层流与各个 heredoc，外层流照旧判；外层流判完，source / . 这类按段认的冒名迹象才齐，这时再定每个
+// heredoc 算不算解释器的——算的走四层，不算的正文按 shell 判（定界符没加引号的另扫一遍替换）。头行形状认得出、只因冒名
+// 迹象不算的，两种判法都做：正文到底被谁读说不准了，哪一种命中都拦。
+function commandHits(cmd) {
+  const { shell, docs, loose } = liftHeredocs(cmd, true);
+  const hit = scanSegments(shell, 0) || (loose ? heredocSubstitutionHits(loose) : null);
+  if (hit) return hit;
+  for (const doc of docs) {
+    let inner = doc.verb === null || cmdImpersonatesInterpreter ? plainHeredocHits(doc, 1) : null;
+    if (!inner && doc.verb !== null) inner = interpreterBodyHits(doc);
+    if (inner) return inner;
+  }
+  return null;
+}
+
+// 拦停诊断里的触发片段（十二轮扩 D）：只留命中 token 的最后一截，规则与来由见文件头。名字字符是 ASCII 字母、数字与
+// _ . -；通配字符 * ? [ ] ! ^ # 与反斜杠只在这一截自己按通配判得中时才算——先连反斜杠一起收，判不中再把反斜杠当分隔符
+// 收（C:\目录\*.pem 留 *.pem），还判不中就只按名字字符收；其余字符都是分隔符。留下的一截与接回去的分隔符全是可见的
+// ASCII 字符或一个空格，所以片段不带换行、制表符与全角的右括号、逗号——账本一行三列靠制表符分，括注靠全角标点收尾。
+// 从末尾往前逐字符扫，不用带 $ 的正则去找最后一截：不锚开头的正则在「一长串名字字符后面跟一个分隔符」的输入上是平方的，
+// 而片段可以有几百 KB，本函数在判定之后、落拦停码之前跑，拖过闸的 5 秒超时等于放行。收最后一截最多三遍，每遍线性；带
+// 通配字符的那一截要先判得中才留，通配判据自带长度上限。回头再判的只有留下的那一截自己（不含斜杠、空白与引号，
+// SECRET_PATH 在它上面是线性的），与它连着前面一段路径的那一小段——这一段往前最多收到通配模式的长度上限为止。
+const DIAG_NAME_CHAR = /[A-Za-z0-9_.-]/;
+const DIAG_GLOB_CHAR = /[A-Za-z0-9_.\-*?[\]!^#]/;
+const DIAG_GLOB_ESC_CHAR = /[A-Za-z0-9_.\-*?[\]!^#\\]/;
+const DIAG_PIECE_CHARS = [DIAG_GLOB_ESC_CHAR, DIAG_GLOB_CHAR, DIAG_NAME_CHAR];
+const DIAG_WILDCARD = /[*?[\]!^#\\]/;
+const DIAG_MAX = 40;
+
+// 最后一截在 s 里的起止下标：先退掉末尾的分隔符，再往前收到头一个分隔符为止。nameChar 是判单个字符的名字字符表。
+function diagLastPiece(s, nameChar) {
+  let end = s.length;
+  while (end > 0 && !nameChar.test(s[end - 1])) end -= 1;
+  let start = end;
+  while (start > 0 && nameChar.test(s[start - 1])) start -= 1;
+  return [start, end];
+}
+
+function diagPreview(text) {
+  const s = String(text);
+  let start = 0;
+  let end = 0;
+  for (const chars of DIAG_PIECE_CHARS) {
+    [start, end] = diagLastPiece(s, chars);
+    const piece = s.slice(start, end);
+    if (!DIAG_WILDCARD.test(piece) || globHits(piece)) break;
+  }
+  const tail = s.slice(start, end);
+  const hits = (x) => SECRET_PATH.test(x) || globHits(x);
+  const own = hits(tail);
+  let from = start;
+  if (!own) {
+    while (from > 0 && end - from < GLOB_PATTERN_MAX && (s[from - 1] === '/' || DIAG_NAME_CHAR.test(s[from - 1]))) from -= 1;
+  }
+  let out;
+  if (!own && !hits(s.slice(from, end))) {
+    out = s === '' ? '' : '<redacted>';
+  } else if (start === 0 || (own && end === s.length && start > 1 && s[start - 1] === '=' && s.indexOf('=') === start - 1)) {
+    out = tail;
+  } else {
+    const sep = /[!-~]/.test(s[start - 1]) ? s[start - 1] : ' ';
+    out = start > 1 ? `<redacted>${sep}${tail}` : `${sep}${tail}`.trimStart();
+  }
+  return out.length > DIAG_MAX ? `${out.slice(0, DIAG_MAX - 3)}...` : out;
+}
+
+// 动词格（十二轮扩 D）：不套「留最后一截」，按没去路径的原词判——原词不以 - 或 + 打头、只含字母、数字与 _ . + - /，
+// 去路径后那一截以字母、数字或下划线打头、不超过 32 个字符，才写这一截；命令里有续行（continued）、原词带不回来的，
+// 都写 unknown。理由见文件头。
+const DIAG_VERB_WORD = /^[A-Za-z0-9_.\/][A-Za-z0-9_.+\/-]*$/;
+const DIAG_VERB_PIECE = /^[A-Za-z0-9_][A-Za-z0-9_.+-]{0,31}$/;
+function diagVerb(word, continued) {
+  if (continued || typeof word !== 'string' || !DIAG_VERB_WORD.test(word)) return 'unknown';
+  const piece = word.slice(word.lastIndexOf('/') + 1);
+  return DIAG_VERB_PIECE.test(piece) ? piece : 'unknown';
 }
 
 /** 命中则返回理由，没命中返回 null。 */
 function checkOne(cmd) {
   const c = stripExamples(cmd);
   cmdImpersonatesCopyMove = COPY_MOVE_IMPERSONATION.test(c);
+  cmdImpersonatesArchive = ARCHIVE_IMPERSONATION.test(c) || ARCHIVE_OPTION_REWRITE.test(c);
+  cmdImpersonatesInterpreter = INTERPRETER_IMPERSONATION.test(c) || PARSE_REWRITE.test(c);
   for (const r of RULES) {
     if (r.re.test(c)) return r.reason;
   }
-  return scanSegments(c, 0) ? ARG_REASON : null;
+  const hit = commandHits(c);
+  if (!hit) return null;
+  if (hit.ruleReason) return hit.ruleReason;
+  // 命中到这里已经成立，括注只是旁路：diagPreview 抛了异常不许冒到 runFailOpen 把这次拦停降级成放行，退成固定的一句、
+  // 理由照常返回。异常文本不往外带——里面可能带着没脱敏的片段。切段不认续行，命令里任何地方有反斜杠紧跟换行，续行切出来
+  // 的段行首是上一条命令的参数，动词格一律 unknown。
+  let diag;
+  try {
+    diag = `（命中动词=${diagVerb(hit.word, /\\\n/.test(cmd))}，触发片段=${diagPreview(hit.token || '') || '<empty>'}）`;
+  } catch (_e) {
+    diag = '（命中动词=unknown，触发片段=<unavailable>）';
+  }
+  return `${ARG_REASON}${diag}`;
 }
 
 runFailOpen(() => {

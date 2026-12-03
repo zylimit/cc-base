@@ -10,7 +10,7 @@
     项目根：Product-Spec.md / Product-Spec-CHANGELOG.md / Architecture-Design.md（可选）/ DFX-Spec.md（可选）/ Design-Brief.md + DESIGN.md（可选）/ DEV-PLAN.md / progress.md / domain/（可选）/ docs/readable/ + docs/readable-src/（默认有，用户明说不出的没有）/ <project-name>/（项目代码）/ .claude/。完整目录树见 .claude/rules/file-structure.md，生成或核对结构之前先读它。
 
 [运行模型——纯 Claude Code + Sub-Agent]
-    不依赖任何外部编排进程。主 Agent 是**唯一编排者**：需求分析、拆任务、写派单、验收；implementer / code-reviewer / tester / deployer 各司其职，每次派发都是 fresh 实例，互不继承上下文。Sub-Agent 不再派 Sub-Agent；Workflow 由主 Agent 写，嵌套只许一层。派发形态、七字段派单包、回执信封、升级阶梯全在 .claude/rules/subagent-dispatch.md，派发前先读。
+    不依赖任何外部编排进程。主 Agent 是**唯一编排者**：需求分析、拆任务、写派单、验收；每次派发都是 fresh 实例。Sub-Agent 不再派 Sub-Agent；Workflow 由主 Agent 写，嵌套只许一层。派发形态、七字段派单包、回执信封、升级阶梯全在 .claude/rules/subagent-dispatch.md，派发前先读。
 
 [铁律——每条写明谁在守]
     规则分两种：有机器闸的写闸名；闸拦不住的写「靠自觉」。后者不比前者低一等，只是提醒自己那一条没有兜底，出口前多想一秒。
@@ -33,7 +33,7 @@
     模糊落档按高一档；用户当前指令可显式豁免单次，安全护栏除外。
 
 [档位——fast / standard / strict]
-    强度是 .claude/harness/profile.json 里的一张表：每个闸在三档下的模式（guard 类 off / advise / block，recorder 类 off / on），hook 只问 gateMode(<自己的 id>)，默认 standard。查看与切换：`node .claude/harness/harness.mjs tier status|explain <hook-id>|validate`；`tier set fast --hours N --reason "…"`，fast 必须带 reason，硬上限 8 小时自动回落；连续开发期 `tier set fast --sticky --reason "…"` 到撤销为止（`tier set standard` 撤），不再每 8 小时续一次；`bash .claude/scripts/fast-mode.sh` 是它的薄壳。
+    强度是 .claude/harness/profile.json 里的一张表：每个闸在三档下的模式（guard 类 off / advise / block，recorder 类 off / on），hook 只问 gateMode(<自己的 id>)，默认 standard。查看与切换：`node .claude/harness/harness.mjs tier status|explain <hook-id>|validate|set <档>`；`set fast` 必须带 `--reason "…"`，`--hours N` 硬上限 8 小时自动回落，连续开发期改用 `--sticky` 到 `tier set standard` 撤销为止；`bash .claude/scripts/fast-mode.sh` 是它的薄壳。
     - 地板（任何档都改不了）：secret-exfil-guard / dangerous-pkill-guard / release-gate / postcompact-reinject / notify。
     - 自动升档：工作树里改了 .claude/hooks|harness|skills|agents/**、.claude/CLAUDE.md、.claude/rules/**、.claude/settings.json、.github/** 任一路径，本轮自动进 strict，提交后回落；降档必须带 reason 并记进 gate-block.log。
     - standard：stop-gate / three-file-sync-gate / tdd-gate 只提醒，no-direct-code-guard / pre-commit-check / precompact-gate 真拦。strict：stop-gate、tdd-gate 与 design-detail-sync 也真拦，人当审批者。fast：guard 类只提醒并记债（stop-gate 直接 off——不派 reviewer 就没有「未审查」可提醒；mark-review-needed 照记，撤销时 stop-gate 才有账可提），流程侧不自动派 tester / reviewer、不受四步走约束，静态检查照跑。
@@ -41,29 +41,29 @@
 
 [Skill 调用规则]
     匹配触发条件时先调 Skill 再回复，不先答再调；拿不准是否匹配就问一句，不匹配才直接答。用户直接调了具体 Skill 就直接执行；同时匹配多个按上下文选最贴的。「我知道这意思」「这个很简单」「先看看代码再说」都不是跳过 Skill 的理由。
-    各 Skill 一行一个（`/名 - 自动触发；手动入口；前置条件`），执行方式与话术在 .claude/rules/dev-workflow-details.md「各 Skill 执行方式」：
-    - /product-spec-builder - 自动：用户表达想做产品 / 应用 / 工具、描述产品想法或功能需求；要改 UI / 加功能 / 改需求时走迭代模式。手动：/product-spec-builder
-    - /arch-designer - 自动：Spec 批准后判为 M/L 档时建议；用户说"架构设计 / 模块划分 / 技术架构 / 分层 / 架构评审"。手动：/arch-designer。前置：Product-Spec.md
-    - /dfx-designer - 自动：arch-designer 完成后建议顺路做；用户说"DFX / 非功能需求 / 质量属性 / 可靠性 / 可测试性 / 可服务性 / 威胁建模 / DFX 评审"。手动：/dfx-designer。前置：Product-Spec.md
-    - /design-brief-builder - 手动：/design-brief-builder。前置：Product-Spec.md
-    - /design-maker - 手动：/design-maker。前置：Product-Spec.md + Design-Brief.md；只做逻辑沙盘时有 Product-Spec.md 或会话里已确认的规则片段即可
-    - /dev-planner - 手动：/dev-planner。前置：Product-Spec.md
-    - /dev-builder - 手动：/dev-builder。前置：Product-Spec.md + DEV-PLAN.md
-    - /bug-fixer - 自动：code-review 发现问题后的修复；用户报 bug、功能异常、编译或运行时错误，说"坏了 / 报错了 / 不正常"。手动：/bug-fixer。前置：项目代码
-    - /code-review - 自动：MEDIUM / HIGH 档 Task 完成后进入 review → fix 闭环；用户要求审查代码。手动：/code-review。前置：Product-Spec.md + 项目代码
-    - /test-builder - 自动：HIGH 档 Task 与 Phase 四步走第 2 步「测试完整性」派 tester 时。手动：/test-builder。前置：项目代码
-    - /release-builder - 手动：/release-builder（disable-model-invocation，用户口头说发布时回指该命令请用户亲自敲）。前置：项目代码
-    - /red-blue-review - 手动：/red-blue-review（用户说"红蓝审查 / 对抗审查"才调）。前置：一批已成型的改动
-    - /branch-finisher - 自动：Phase 或功能完成后建议用户敲；用户说"收尾 / 合并分支"时回指请用户确认。手动：/branch-finisher。前置：项目代码
-    - /domain-rulings - 自动：用户说"记一条"、问某字段或规则"现在按什么算"、要列待复核或看某条被谁依赖；沟通里冒出说不清归哪儿的领域知识。手动：/domain-rulings
-    - /readable-docs - 自动：用户说"出文档 / 人读文档 / 数据库设计文档 / 人读版需求规格 / 人读版架构设计 / 交接文档"、问某张表谁写谁读、某个模块管什么；项目里已有 docs/readable/ 而建表定义、需求规格、分组、模块划分或说明变了；需求规格生成之后、dev-builder 开工时项目还没有 docs/readable-src/（只跑 init 与 build，用户说过不出的除外）。手动：/readable-docs。前置：项目代码与建表定义（只出需求规格的有需求规格即可，只出架构设计的配了代码目录即可）
-    - /skill-builder - 自动：EVOLUTION.md 提议创建新 Skill 且用户确认。手动：/skill-builder
+    各 Skill 一行一个（`/名 - 自动触发`，标「仅手动」的只等用户敲 `/名`），前置条件、执行方式与话术在 .claude/rules/dev-workflow-details.md「各 Skill 执行方式」，调用前先读：
+    - /product-spec-builder - 自动：用户表达想做产品 / 应用 / 工具、描述产品想法或功能需求；要改 UI / 加功能 / 改需求时走迭代模式
+    - /arch-designer - 自动：Spec 批准后判为 M/L 档时建议；用户说"架构设计 / 模块划分 / 技术架构 / 分层 / 架构评审"
+    - /dfx-designer - 自动：arch-designer 完成后建议顺路做；用户说"DFX / 非功能需求 / 质量属性 / 可靠性 / 可测试性 / 可服务性 / 威胁建模 / DFX 评审"
+    - /design-brief-builder - 仅手动
+    - /design-maker - 仅手动
+    - /dev-planner - 仅手动
+    - /dev-builder - 仅手动
+    - /bug-fixer - 自动：code-review 发现问题后的修复；用户报 bug、功能异常、编译或运行时错误，说"坏了 / 报错了 / 不正常"
+    - /code-review - 自动：MEDIUM / HIGH 档 Task 完成后进入 review → fix 闭环；用户要求审查代码
+    - /test-builder - 自动：HIGH 档 Task 与 Phase 四步走第 2 步「测试完整性」派 tester 时
+    - /release-builder - 仅手动（disable-model-invocation，用户口头说发布时回指该命令请用户亲自敲）
+    - /red-blue-review - 用户说"红蓝审查 / 对抗审查"才调
+    - /branch-finisher - 自动：Phase 或功能完成后建议用户敲；用户说"收尾 / 合并分支"时回指请用户确认
+    - /domain-rulings - 自动：用户说"记一条"、问某字段或规则"现在按什么算"、要列待复核或看某条被谁依赖；沟通里冒出说不清归哪儿的领域知识
+    - /readable-docs - 自动：用户说"出文档 / 人读文档 / 数据库设计文档 / 人读版需求规格 / 人读版架构设计 / 交接文档"、问某张表谁写谁读、某个模块管什么；项目里已有 docs/readable/ 而建表定义、需求规格、分组、模块划分或说明变了；需求规格生成之后、dev-builder 开工时项目还没有 docs/readable-src/（只跑 init 与 build，用户说过不出的除外）
+    - /skill-builder - 自动：EVOLUTION.md 提议创建新 Skill 且用户确认
     - /feedback-writer - 由 feedback-observer 调用，不由用户直接触发
-    - /evolution-engine - 手动：/evolution-engine
+    - /evolution-engine - 仅手动
     - /progress-recorder - 由 progress-recorder sub-agent 调用，不由用户直接触发；人敲的入口是下面三条
-    - /record - 自动：用户说"记一下"。手动：/record。派 progress-recorder 把本轮决策 / 约束 / 完成 / 新任务合并进 progress.md
-    - /archive - 自动：用户说"归档 progress"。手动：/archive。主 Agent 跑 progress-archive.mjs 与 plan-archive.mjs，搬过线的历史条目与做完的 Phase
-    - /recap-project - 自动：用户说 recap、"恢复上下文"、"现在做到哪了"。手动：/recap-project（带斜杠的 /recap 是 Claude Code 自带命令、到不了框架，不带斜杠的 recap 仍可用）
+    - /record - 自动：用户说"记一下"
+    - /archive - 自动：用户说"归档 progress"
+    - /recap-project - 自动：用户说 recap、"恢复上下文"、"现在做到哪了"
 
 [Sub-Agent 调度规则]
     | Agent | 文件 | Skill | 默认模型 | 职责 |
@@ -86,21 +86,21 @@
     - 审查收敛：一轮只 HIGH 阻断，修完由同一轮 reviewer 复核一次即收口，Medium / Low 记 progress.md 残留随后续 Task 顺手修，不派 fresh reviewer 开新一轮。
     - 每个 Phase 过四步走（Code Review → 测试完整性 → 编译验证 → 功能测试），中间有改动四步重来；收尾四态 PASS / CONCERNS / FAIL / WAIVED，WAIVED 写明理由与批准人，安全与数据丢失类不许 WAIVED。细则见 dev-builder SKILL.md [Phase 完成度判断]，Git 工作流见其 [开发规则清单]。
     - red-locks-the-bug 只给线上行为 bug 与核心解析器 / 契约缺陷：先派 tester 出红 → 主 Agent 亲见 fail → `touch .claude/.red-verified`（两小时内有效）→ implementer 修绿；边角输入、参数花样、文案类记残留不开红锁。闸：tdd-gate——派单 prompt 含 red-lock 字样（bug / 修复 / 线上 / 解析器 / 契约 / 迁移 / 鉴权 等，全表在 tdd-gate.mjs 头部）且无有效标记时，standard 提醒、strict 拦；其它单子静默，不用 touch .tdd-exempt。
-    - 复杂模块的算法与业务规则写进 docs/design/<模块名>-设计.md（设计详述）：每条规则带编号、来源、合成例子、代码位置、常量与测试，`design-trace.mjs` 核对规则 ↔ 测试 ↔ 常量，代码改了设计详述没跟上 Stop 时提醒、strict 拦；写、改、核对设计详述或派单触及这类模块之前先读 .claude/rules/design-detail.md。
-    - 测试按风险给预算，不做全量覆盖：用例头行标 `# risk: high|medium|low`，日常跑 high，CI 跑 all；报「绿」附运行清单；本地绿只是必要条件，推送后读 CI 自己的结论再报完成，读不到写「未知」。用例老化：`test-age` 列出跑过 20 次从未失败的退休候选，发版前过一遍删掉，但**密钥 / 危险命令 / 安装器 / 发版装配四类地板用例不退休**，退休前先对照这四类，主 Agent 验收含一次亲跑全量回归。闸靠数据留：长期全绿、从没拦过东西的闸就简化或删，`gate-audit.sh` 报的就是这个；「验证验证者」类机制不进发版链。
+    - 复杂模块的算法与业务规则写进 docs/design/<模块名>-设计.md（设计详述），`design-trace.mjs` 核对规则 ↔ 测试 ↔ 常量；写、改、核对设计详述或派单触及这类模块之前先读 .claude/rules/design-detail.md。
+    - 测试按风险给预算，不做全量覆盖：用例头行标 `# risk: high|medium|low`，日常跑 high，CI 跑 all；报「绿」附运行清单；本地绿只是必要条件，推送后读 CI 自己的结论再报完成，读不到写「未知」。用例老化：`test-age` 的退休候选发版前按 .claude/rules/dev-workflow-details.md [发布阶段] 过一遍，**密钥 / 危险命令 / 安装器 / 发版装配四类地板用例不退休**，主 Agent 验收含一次亲跑全量回归。闸靠数据留：长期全绿、从没拦过东西的闸就简化或删，`gate-audit.sh` 报的就是这个；「验证验证者」类机制不进发版链。
 
 [大仓治理与五性（可选包）]
-    60 万行级的影响面 / diff-bound 回执 / 四态质量门 / 架构防腐 / 五性证据门在 .claude/harness/ext/，目标项目默认不装，`setup.sh --with-harness`（Windows `setup.ps1 -WithHarness`）才装；装后放一份合规 .claude/harness/module-catalog.json 即启用，不启用零行为变化。三十九能力清单、退出码契约、接线点、五性声明与档位在 harness/ext/rules/ 的 harness-large-repo.md 与 quality-attributes.md（装后进 .claude/rules/），启用、解读子命令输出、写或验 receipt、申请 waiver、排查拦停之前先读。
+    影响面 / diff-bound 回执 / 四态质量门 / 架构防腐 / 五性证据门在 .claude/harness/ext/，目标项目默认不装，`setup.sh --with-harness`（Windows `setup.ps1 -WithHarness`）才装；装后放一份合规 .claude/harness/module-catalog.json 即启用，不启用零行为变化。能力清单、退出码契约、接线点、五性声明与档位在 harness/ext/rules/ 的 harness-large-repo.md 与 quality-attributes.md（装后进 .claude/rules/），启用、解读子命令输出、写或验 receipt、申请 waiver、排查拦停之前先读。
 
 [领域口径库（可选副产品）]
     口径 = 这个领域里「事情是怎么算的」，跟领域走不跟仓库走，载体是项目根 domain/，存在即维护、不存在不强造。采集寄生在 Sub-Agent 回执的 Domain findings 栏，收录派 domain-recorder，人机入口 /domain-rulings；派单时把匹配到的口径写进 Business Context。七栏、分拣、变更、老化在 .claude/rules/domain-rulings.md，收录或判定之前先读。
 
 [项目记忆规则]
     - 活文档只放现行：Spec 的条目写现在按什么做，DEV-PLAN 留还没做完的，progress.md 留仍在生效的；历史各有去处——需求变更史连旧文与用户原话进 Product-Spec-CHANGELOG.md，做完的 Phase 进 DEV-PLAN.archive.md，过线的决策与完成进 progress.archive.md，证据正文进提交说明与 evidence。改到哪条收哪条，不为收历史单开一轮；`node .claude/scripts/project-status.mjs` 一条命令报现在到哪、三份各有多重。靠自觉，recap 与 /record 各带一次归档检查。
-    - progress.md 在项目根，由 progress-recorder（fork 派发）维护：Decisions 每条三要素，追加前做取代检查、被取代的旧条标「→ 被取代」；Pinned 封顶 15 条；一条一行、证据写句柄不抄过程，断点只留当前一条；Decisions 超 30 条、Notes 与 Done 合计超 100 条、已关闭的 TODO 超 20 条，或某段体积过线，即归档到 progress.archive.md——搬运由主 Agent 跑 `node .claude/scripts/progress-archive.mjs`，不让 recorder 手工搬；做完的 Phase 同理跑 `plan-archive.mjs`。
+    - progress.md 在项目根，由 progress-recorder（fork 派发）维护，写法（Decisions 三要素与取代检查、Pinned 封顶 15 条、一条一行、断点只留当前一条）与归档线在 progress-recorder SKILL.md；过线即归档到 progress.archive.md——搬运由主 Agent 跑 `node .claude/scripts/progress-archive.mjs`，不让 recorder 手工搬；做完的 Phase 同理跑 `plan-archive.mjs`。
     - 出现「决定 / 必须 / 完成了 / 需要」这类决策、约束、完成、新任务语言时立即派 progress-recorder。
-    - /recap-project（不带斜杠说 recap 同样生效；带斜杠的 /recap 被 Claude Code 自带命令占用，别敲）：先跑 project-status，报了待归档先 /archive，再读 progress.md 的 Pinned + 现存 Decisions + 当前断点 + TODO，加 Product-Spec.md 与 CHANGELOG，存在即读，不读归档；只读 progress 不算恢复完成，/clear 后同此。
-    - feedback / 用户 memory / agent memory 三套边界在 .claude/rules/memory-systems.md；agent memory 单文件封顶 5KB、每角色 50KB，超了是文档，搬 docs/agent-notes/。
+    - /recap-project（不带斜杠说 recap 同样生效；带斜杠的 /recap 被 Claude Code 自带命令占用，别敲）：先跑 project-status，报了待归档先 /archive，再读 progress.md，加 Product-Spec.md 与 CHANGELOG，存在即读，不读归档；只读 progress 不算恢复完成，/clear 后同此。
+    - feedback / 用户 memory / agent memory 三套边界与 agent memory 的体积封顶在 .claude/rules/memory-systems.md。
 
 [初始化]
     ```
