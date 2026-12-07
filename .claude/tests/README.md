@@ -23,7 +23,7 @@
 # 脚手架自测：无依赖、不耗 token、秒级返回。优先跑这个。
 bash .claude/tests/selftest.sh
 
-# 全量（三段）：[1] selftest → [2] 静态自测 7 个（test-setup/routing/gate-audit/three-file-sync/fast-mode/fix-platform/hook-parity，无需 claude CLI）→ [3] 真触发 cases（需 claude CLI）。
+# 全量（三段）：[1] selftest → [2] 静态自测（安装器 / 路由 / 闸回归等，无需 claude CLI；清单以 run-all.sh 第二段为准）→ [3] 真触发 cases（需 claude CLI）。
 bash .claude/tests/cases/run-all.sh
 ```
 
@@ -31,7 +31,7 @@ bash .claude/tests/cases/run-all.sh
 
 第二段末尾另跑 `dod` 和 `release` 两个一键闸——最外层的闸自己不在回归网里，是最容易烂掉的那种。
 `dod` 断 rc 0；`release` **不断 rc 0**：工作树脏 / Fast Mode 开着 / CI 红都会让它正确地判「未就绪」，
-断 rc 0 等于把它做成恒红。它断的是「引擎跑出了结构完整的清单」（七个装配项齐、状态在枚举内、
+断 rc 0 等于把它做成恒红。它断的是「引擎跑出了结构完整的清单」（装配项一项不缺、状态在枚举内、
 每条 blocker 带 nextStep）——引擎崩了同样给 rc 1 却吐不出 JSON，正好被这层区分开。
 
 - **selftest.sh** 用 `fixtures/` 里手造的 stream-json 样例跑断言库本身，
@@ -80,12 +80,12 @@ bash .claude/tests/cases/run-all.sh
 ├── test-helpers.sh                       # 可 source 的断言库
 ├── selftest.sh                           # 脚手架自测（无依赖，验断言库本身）
 ├── test-setup.sh                         # 安装器回归 + 幂等 + MANIFEST 分层 + harness 安装断言
-├── test-routing.sh                       # agent(7) / skill(15) 双向一致
+├── test-routing.sh                       # agent / skill 双向一致
 ├── test-gate-audit.sh                    # 死闸审计回归
 ├── test-three-file-sync-gate.sh          # 三文件同步闸回归
 ├── test-fast-mode.sh                     # Fast Mode 总闸回归
-├── test-fix-platform.sh                  # fix-platform 跨平台归一回归（6 断言）
-├── test-hook-parity.sh                   # .sh / .ps1 hook 对等回归（5 断言）
+├── test-fix-platform.sh                  # fix-platform 跨平台归一回归
+├── test-hook-parity.sh                   # .sh / .ps1 hook 对等回归
 ├── test-ps1-behavior.ps1                 # .ps1 hook 真跑回归（需真 PowerShell，无 pwsh 则 SKIP）
 ├── README.md
 ├── fixtures/                             # 手造样例（让断言库脱离真 LLM 自测）
@@ -94,7 +94,7 @@ bash .claude/tests/cases/run-all.sh
 │   ├── cross-line-decoupled.jsonl       # 跨行解耦 fixture（锁 selftest 假绿 bug）
 │   └── harness/                         # catalog fixture（test-harness 用）
 └── cases/                                # harness 自测（仅需 node）+ 真触发测试（需 claude CLI）
-    ├── run-all.sh                        # 三段：selftest → 静态自测 7 个 → 真触发 cases（opt-in）
+    ├── run-all.sh                        # 三段：selftest → 静态自测（tests/ 下没登记的由兜底照跑）→ 真触发 cases（opt-in）
     ├── test-harness.sh                   # harness.mjs 自测（doctor/selftest/context-pack/waiver，只需 node）
     ├── test-skill-behavior.sh            # opt-in 聚合路由对烟囱（RUN_LIVE_SKILL=1，默认 SKIP）
     ├── todo-app-triggers-product-spec.sh # naive prompt → product-spec-builder
@@ -123,6 +123,8 @@ bash .claude/tests/cases/run-all.sh
 5. 想顺手扩 selftest 的脱机覆盖，往 `fixtures/` 加一条 `.jsonl` 样例，
    再到 `selftest.sh` 里加对应的 `expect_pass`/`expect_fail` 行。
 
+`tests/` 下新加的 `test-*.sh` 不在上面那个自动遍历里：要登记进 `run-all.sh` 第二段对应的组（要 node 的放进 `command -v node` 守着的那几组），头部照样写 `# risk:`；忘了登记的，由第二段末尾的兜底照跑，汇总行会点名「兜底跑了 N 套（没登记进哪一组）」——兜底只补跑，没登记本身不判失败。
+
 ## 用例分级与老化
 
 - 分级：测试脚本头部写一行 `# risk: high|medium|low`（紧跟 shebang 那几行内）；没打级的按 high 跑。
@@ -131,7 +133,7 @@ bash .claude/tests/cases/run-all.sh
 - 账本：每次运行把各用例的 `[PASS]/[FAIL]/[SKIPPED]` 追加进 `.claude/evidence/test-ledger.jsonl`
   （目录进 .gitignore，不入库）；没有逐条标记的套件按整套记一行。
 - 老化：`node .claude/scripts/test-age.mjs [--min-runs N]` 列「跑过 ≥20 次、一次没红过」的退休候选。
-  发版前过一遍删掉；密钥 / 危险命令 / 安装器那三份是地板，从不红也留着。
+  发版前过一遍删掉；密钥 / 危险命令 / 安装器 / 发版装配这几类是地板（CLAUDE.md [开发测试规则]），从不红也留着。
 
 ## 与框架铁律的关系
 

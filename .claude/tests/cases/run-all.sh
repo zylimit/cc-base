@@ -154,7 +154,8 @@ echo ""
 echo ">>> [2/3] 静态自测（test-setup / test-routing / 闸回归，无需 claude CLI）"
 STATIC_RC=0
 FAILED_SUITES=""
-for s in test-setup.sh test-setup-optional.sh test-routing.sh test-fix-platform.sh test-hook-parity.sh test-gate-audit.sh test-three-file-sync-gate.sh test-fast-mode.sh test-supervisor.sh; do
+# test-collect-feedback.sh 归这组：被测的 collect-feedback.sh 只拿 node 打收尾那行状态（缺了少一行，收取照常）。
+for s in test-setup.sh test-setup-optional.sh test-routing.sh test-fix-platform.sh test-hook-parity.sh test-gate-audit.sh test-three-file-sync-gate.sh test-fast-mode.sh test-supervisor.sh test-collect-feedback.sh; do
     run_test "$TESTS_DIR/$s" || mark_static_fail "$s"
 done
 # harness 自测在 cases/（无需 claude CLI，只需 node），归第二段跑；无 node 时其自身打 SKIPPED 非假绿。
@@ -195,9 +196,12 @@ fi
 #   test-tier.sh 跟在后面：档位（profile.json + .runtime/tier.json）决定每个闸此刻怎么跑，
 #   它锁的是那张表与 tier 子命令本身，闸的行为对不对由前两份判。
 #   都只需 node + git；无 node 时它们自身是 exit 1 而不是 SKIPPED，所以守卫放在这里。
+#   test-hook-form.sh 跟在注册面后面：锁 settings.json 的 exec form 与 string form 互转往返无损
+#   （只在显式 --hook-form string 时走到，所以是 medium）；归档方向那套红锁跟着 progress-archive，
+#   人读文档算法设计的取事实与页面两套跟着 arch-pages。
 HOOKS_NOTE=""
 if command -v node >/dev/null 2>&1; then
-    for s in test-hooks-floor.sh test-hooks-node.sh test-hooks-settings.sh test-tier.sh test-tier-hardening.sh test-distribution.sh test-skills-lint-wording.sh test-progress-archive.sh test-plan-archive.sh test-readable-sql-ddl.sh test-readable-db-pages.sh test-readable-code-scan.sh test-readable-notes.sh test-readable-check.sh test-readable-commit-hook.sh test-readable-md-blocks.sh test-readable-spec-pages.sh test-readable-spec-guard.sh test-readable-spec-figures.sh test-readable-code-imports.sh test-readable-code-routes.sh test-readable-arch-modules.sh test-readable-arch-pages.sh; do
+    for s in test-hooks-floor.sh test-hooks-node.sh test-hooks-settings.sh test-hook-form.sh test-tier.sh test-tier-hardening.sh test-distribution.sh test-skills-lint-wording.sh test-progress-archive.sh test-progress-archive-direction.sh test-plan-archive.sh test-readable-sql-ddl.sh test-readable-db-pages.sh test-readable-code-scan.sh test-readable-notes.sh test-readable-check.sh test-readable-commit-hook.sh test-readable-md-blocks.sh test-readable-spec-pages.sh test-readable-spec-guard.sh test-readable-spec-figures.sh test-readable-code-imports.sh test-readable-code-routes.sh test-readable-arch-modules.sh test-readable-arch-pages.sh test-readable-design-facts.sh test-readable-design-pages.sh; do
         run_test "$TESTS_DIR/$s" || mark_static_fail "$s"
     done
 else
@@ -294,6 +298,10 @@ process.stdin.on("data", d => s += d).on("end", () => {
     #   断言 manifest 仍 PASS 且 unlisted=0——MANIFEST_RULES 的运行态排除规则此前无人守，
     #   删掉整批 selftest 与 golden 都照样全绿。它自身有 node/git/sha256sum 守卫会打 SKIPPED。
     run_test "$TESTS_DIR/test-release-manifest.sh" || mark_static_fail "test-release-manifest.sh"
+    # 排除表的另一头：.claude/.gitignore 列的运行态文件必须也在 harness/exclusions.json 里，漏一条
+    #   gen-manifest.sh 就把本机恰好存在的标记登记成框架文件（2026-11-04 一天漏两条，污染过一次
+    #   FRAMEWORK-MANIFEST.txt）。只需 node；无 node 时它自身是 exit 1，所以放在这层守卫里。
+    run_test "$TESTS_DIR/test-exclusions-parity.sh" || mark_static_fail "test-exclusions-parity.sh"
 
     # 借鉴兄弟仓那轮落地的四份（2026-09-04），同样只需 node + git，各自内部有守卫：
     #   test-doctor 锁「清单全量比对、不抽样」；test-scan-secrets-userinfo 锁 url-userinfo 那条密钥模式；
@@ -325,6 +333,31 @@ else
     echo "SKIPPED: 无 pwsh（command -v pwsh 未找到）——剩余 .ps1 回归跳过，未执行 != 通过。"
     PS1_NOTE="；剩余 .ps1 回归 SKIPPED（无 pwsh）"
 fi
+# 兜底：tests/ 下的套是手写清单，忘了登记就静默不跑——2026-12-07 实测 6 套没写进任何一组，CI 一次
+#   没跑过（其中归档方向那套是 risk: high，11-07 落地起就没进过 CI）。cases/*.sh 早就是自动遍历，
+#   这里把同一个思路用到 tests/：本文件除注释行外一处都没写到名字的 test-*.sh 照样用 run_test 逐套跑、
+#   失败照记，汇总行点名是哪几套。注释行不算，是因为注释里提到的退役套名（test-hook-failopen.sh）
+#   同名回来时，要照样兜底跑。只补跑，不因「没登记」判失败——不往发版链里加验证验证者的机制。
+#   断言库 test-helpers.sh 是被 source 的，不算套件；按 --level 跳过的不算「跑了」，照旧进级别计数。
+UNLISTED_N=0
+UNLISTED=""
+SELF="$DIR/$(basename "${BASH_SOURCE[0]}")"
+for f in "$TESTS_DIR"/test-*.sh; do
+    [ -f "$f" ] || continue
+    s="$(basename "$f")"
+    [ "$s" = "test-helpers.sh" ] && continue
+    grep -v '^[[:space:]]*#' "$SELF" | grep -qF -- "$s" && continue
+    if level_covers "$(risk_of "$f")"; then
+        UNLISTED_N=$((UNLISTED_N+1))
+        UNLISTED="${UNLISTED:+${UNLISTED}、}${s}"
+        echo "（兜底）${s} 没登记进哪一组，照样跑："
+    fi
+    run_test "$f" || mark_static_fail "$s"
+done
+UNLISTED_NOTE=""
+if [ "$UNLISTED_N" -gt 0 ]; then
+    UNLISTED_NOTE="；兜底跑了 ${UNLISTED_N} 套（没登记进哪一组）：${UNLISTED}"
+fi
 # 按级别跳过的要在汇总行里报数：日常 --level high 少跑的那批，看的人得知道少了多少。
 LEVEL_NOTE=""
 if [ "$SKIP_MEDIUM" -gt 0 ] || [ "$SKIP_LOW" -gt 0 ]; then
@@ -332,7 +365,7 @@ if [ "$SKIP_MEDIUM" -gt 0 ] || [ "$SKIP_LOW" -gt 0 ]; then
 fi
 if [ "$STATIC_RC" -ne 0 ]; then
     echo ""
-    echo "########## 结果：静态自测失败（失败套件：${FAILED_SUITES}）${LEVEL_NOTE}${MISSING_NOTE}，停止。 ##########"
+    echo "########## 结果：静态自测失败（失败套件：${FAILED_SUITES}）${LEVEL_NOTE}${MISSING_NOTE}${UNLISTED_NOTE}，停止。 ##########"
     exit "$STATIC_RC"
 fi
 
@@ -344,13 +377,13 @@ echo ">>> [3/3] 真触发 cases（需 claude CLI + 耗 token）"
 if [ "${CCBASE_RUN_CLAUDE_CASES:-0}" != "1" ]; then
     echo "SKIPPED: 真触发 case 默认不跑，CCBASE_RUN_CLAUDE_CASES=1 才跑（未执行 != 通过）"
     echo ""
-    echo "########## 结果：selftest + 静态自测通过${AUDIT_NOTE}${HOOKS_NOTE}${EVIDENCE_NOTE}${GITHOOKS_NOTE}${ONEKEY_NOTE}${PS1_NOTE}${LEVEL_NOTE}${MISSING_NOTE}；真触发 cases 已 SKIP（opt-in 未开，非假绿）。 ##########"
+    echo "########## 结果：selftest + 静态自测通过${AUDIT_NOTE}${HOOKS_NOTE}${EVIDENCE_NOTE}${GITHOOKS_NOTE}${ONEKEY_NOTE}${PS1_NOTE}${LEVEL_NOTE}${MISSING_NOTE}${UNLISTED_NOTE}；真触发 cases 已 SKIP（opt-in 未开，非假绿）。 ##########"
     exit 0
 fi
 if ! command -v claude >/dev/null 2>&1; then
     echo "SKIPPED: 无 claude CLI（command -v claude 未找到）——真触发测试跳过，未执行 != 通过。"
     echo ""
-    echo "########## 结果：selftest + 静态自测通过${AUDIT_NOTE}${HOOKS_NOTE}${EVIDENCE_NOTE}${GITHOOKS_NOTE}${ONEKEY_NOTE}${PS1_NOTE}${LEVEL_NOTE}${MISSING_NOTE}；真触发 cases 已 SKIP（非假绿）。 ##########"
+    echo "########## 结果：selftest + 静态自测通过${AUDIT_NOTE}${HOOKS_NOTE}${EVIDENCE_NOTE}${GITHOOKS_NOTE}${ONEKEY_NOTE}${PS1_NOTE}${LEVEL_NOTE}${MISSING_NOTE}${UNLISTED_NOTE}；真触发 cases 已 SKIP（非假绿）。 ##########"
     exit 0
 fi
 
@@ -369,10 +402,10 @@ done
 
 echo ""
 if [ "$RAN" -eq 0 ]; then
-    echo "########## 结果：selftest + 静态自测通过${AUDIT_NOTE}${HOOKS_NOTE}${EVIDENCE_NOTE}${GITHOOKS_NOTE}${ONEKEY_NOTE}${PS1_NOTE}${LEVEL_NOTE}${MISSING_NOTE}；cases 目录无可跑用例。 ##########"
+    echo "########## 结果：selftest + 静态自测通过${AUDIT_NOTE}${HOOKS_NOTE}${EVIDENCE_NOTE}${GITHOOKS_NOTE}${ONEKEY_NOTE}${PS1_NOTE}${LEVEL_NOTE}${MISSING_NOTE}${UNLISTED_NOTE}；cases 目录无可跑用例。 ##########"
 elif [ "$CASE_RC" -eq 0 ]; then
-    echo "########## 结果：selftest + 静态自测${AUDIT_NOTE}${HOOKS_NOTE}${EVIDENCE_NOTE}${GITHOOKS_NOTE}${ONEKEY_NOTE}${PS1_NOTE}${LEVEL_NOTE}${MISSING_NOTE} + 全部 $RAN 个真触发 case 通过。 ##########"
+    echo "########## 结果：selftest + 静态自测${AUDIT_NOTE}${HOOKS_NOTE}${EVIDENCE_NOTE}${GITHOOKS_NOTE}${ONEKEY_NOTE}${PS1_NOTE}${LEVEL_NOTE}${MISSING_NOTE}${UNLISTED_NOTE} + 全部 $RAN 个真触发 case 通过。 ##########"
 else
-    echo "########## 结果：selftest + 静态自测通过${AUDIT_NOTE}${HOOKS_NOTE}${EVIDENCE_NOTE}${GITHOOKS_NOTE}${ONEKEY_NOTE}${PS1_NOTE}${LEVEL_NOTE}${MISSING_NOTE}，但有真触发 case 失败。 ##########"
+    echo "########## 结果：selftest + 静态自测通过${AUDIT_NOTE}${HOOKS_NOTE}${EVIDENCE_NOTE}${GITHOOKS_NOTE}${ONEKEY_NOTE}${PS1_NOTE}${LEVEL_NOTE}${MISSING_NOTE}${UNLISTED_NOTE}，但有真触发 case 失败。 ##########"
 fi
 exit "$CASE_RC"
