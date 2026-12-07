@@ -347,7 +347,7 @@ else
 fi
 
 # ---- 多宿主桥接壳目录不算代码改动（用户 2026-12-03 指令）----
-# 契约：顶层或嵌套的 .agents/ .cursor/ .cac/ 是别的宿主桥接的安装物，不是本项目的产品代码——classifyChange 把
+# 契约：顶层或嵌套的 .agents/ .cursor/ .cac/ .codex/ .opencode/ .muse/ 是别的宿主桥接的安装物，不是本项目的产品代码——classifyChange 把
 #   它们下面的路径归 'ignore'，与 .claude/evidence、node_modules、out、dist 同一分支。来由：下游仓装了桥接、
 #   还没把这几个目录写进 .gitignore 时，壳里的 .mjs 被按扩展名算成代码，本闸反复念「代码/家底改动未同步 progress」。
 # 约束：对 .claude/ 家底的监控一点不许松；业务代码、名字只是长得像的目录照旧提醒。
@@ -362,9 +362,10 @@ bridge_repo() { fresh_repo "$1"; git -C "$1" config core.excludesFile "$TMP/no-e
 put() { local t="$1" f; shift; for f in "$@"; do mkdir -p "$t/$(dirname "$f")"; printf 'x\n' > "$t/$f"; done; }
 gate_once() { GATE_RC=0; GATE_OUT=$(run_gate "$1") || GATE_RC=$?; }
 
-echo "── 桥接壳 BR1-BR5：未提交的只有桥接壳文件、progress 未同步 → 零输出 ──"
+echo "── 桥接壳 BR1-BR8：未提交的只有桥接壳文件、progress 未同步 → 零输出 ──"
 n=0
 for row in '未跟踪|.agents/scripts/doctor.mjs' '未跟踪|.cursor/scripts/hook-adapter.mjs' '未跟踪|.cac/link.mjs' \
+           '未跟踪|.codex/bridge/hook-adapter.mjs' '未跟踪|.opencode/plugin/hook.mjs' '未跟踪|.muse/scripts/adapter.mjs' \
            '未跟踪|sub/.agents/x.mjs' '已提交后改脏|.cursor/scripts/hook-adapter.mjs'; do
   n=$((n + 1)); how=${row%%|*}; f=${row#*|}
   t="$TMP/br$n"; bridge_repo "$t"; put "$t" "$f"
@@ -408,17 +409,26 @@ echo "── 桥接壳 CC：classifyChange 的返回值逐条钉住（node 直�
 CC_ROWS='壳|ignore|.agents/scripts/doctor.mjs
 壳|ignore|.cursor/scripts/hook-adapter.mjs
 壳|ignore|.cac/link.mjs
+壳|ignore|.codex/bridge/hook-adapter.mjs
+壳|ignore|.opencode/plugin/hook.mjs
+壳|ignore|.muse/scripts/adapter.mjs
 壳|ignore|sub/.agents/x.mjs
 壳|ignore|sub/.cursor/x.mjs
 壳|ignore|a/b/.cac/y.sh
+壳|ignore|sub/.codex/x.mjs
+壳|ignore|sub/.opencode/y.ts
+壳|ignore|a/b/.muse/z.sh
 壳|ignore|.cursor/rules/base.mdc
 对照|progress|progress.md
 对照|code|.claude/CLAUDE.md
 对照|code|.claude/settings.json
 对照|code|.claude/agents/impl.md
 对照|code|.claude/.cursor/x.mjs
+对照|code|.claude/.codex/x.mjs
 对照|code|.claude/skills/foo/.agents/x.mjs
+对照|code|.claude/skills/foo/.opencode/x.mjs
 对照|code|.claude/agents/.cac/x.md
+对照|code|.claude/agents/.muse/x.md
 对照|ignore|.claude/evidence/x.log
 对照|ignore|node_modules/pkg/index.js
 对照|ignore|out/main.js
@@ -426,10 +436,13 @@ CC_ROWS='壳|ignore|.agents/scripts/doctor.mjs
 对照|code|src/app.mjs
 对照|code|agents/planner.py
 对照|code|db/cursor/page.ts
+对照|code|codex/client.ts
 对照|code|.agentsx/a.mjs
+对照|code|.codexx/a.mjs
 对照|code|my.cursor/a.mjs
 对照|code|_agents/a.mjs
 对照|other|.cac
+对照|other|.codex
 对照|other|README.md'
 cc_got=$(node --input-type=module -e '
 import { pathToFileURL } from "node:url";

@@ -235,7 +235,7 @@ export function porcelainZ(root, extraArgs = []) {
  * 判定顺序即优先级：三文档按全名先认，再滤掉不算数的，剩下才按扩展名与 .claude/ 家底算代码。
  *   'ignore' —— evidence 是机器写的旁路账本，node_modules/out/dist 是产物，
  *               .claude/.tdd-exempt|.red-verified 是 tdd-gate 的运行态标记：touch 一下不是改家底。
- *               .agents/ .cursor/ .cac/ 是多宿主桥接壳：别的宿主的安装物，不是本项目的产品代码，
+ *               .agents/ .cursor/ .cac/ .codex/ .opencode/ .muse/ 是多宿主桥接壳：别的宿主的安装物，不是本项目的产品代码，
  *               没进 .gitignore 时壳里的 .mjs 会被按扩展名算成代码，所以不分扩展名都不算数。
  *               只认 .claude/ 之外的（顶层或嵌套在别的目录里）——.claude/ 之下的同名目录仍算家底。
  * 判「改了要记 progress」的闸共用这一份表，各闸再把 kind 映射回自己的标志。
@@ -247,7 +247,7 @@ export function classifyChange(p) {
   if (p === 'Product-Spec-CHANGELOG.md') return 'changelog';
   if (/(^|\/)(\.claude\/evidence|node_modules|out|dist)\//.test(p)) return 'ignore';
   if (/(^|\/)\.claude\/\.(tdd-exempt|red-verified)$/.test(p)) return 'ignore';
-  if (/(^|\/)(\.agents|\.cursor|\.cac)\//.test(p) && !/(^|\/)\.claude\//.test(p)) return 'ignore';
+  if (/(^|\/)(\.agents|\.cursor|\.cac|\.codex|\.opencode|\.muse)\//.test(p) && !/(^|\/)\.claude\//.test(p)) return 'ignore';
   if (/\.(sh|ps1|mjs|cjs|ts|tsx|js|jsx|py|css|go|rs)$/.test(p) || /(^|\/)\.claude\//.test(p)) return 'code';
   return 'other';
 }
