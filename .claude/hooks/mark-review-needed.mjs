@@ -12,6 +12,9 @@
 //   - 读改写加锁串行（独占创建 .needs-review.lock，陈旧锁可回收），防并发 PostToolUse 互相截断；
 //     等不到锁就裸跑登记，但出门时绝不删自己没拿到的那把锁——删了持锁方还在临界区，两边并发写会丢登记
 //   - 无 file_path / 输入损坏 → 优雅降级退出，恒 exit 0（记账 hook，不为一条怪路径拦住工具）
+//   - 说过话（折完出根那句「未登记」、档位层的提醒）：话经 say() 先写 stderr，退出码 0 时宿主不看 stderr，
+//     runFailOpen 的 relay 选项在 stdout 再交一行 JSON（PostToolUse，hook-relay 契约 docs/hook-relay-contract-2026-12.md）；
+//     没说话 stdout 为空，闸自身崩了只写 stderr、不转交
 import fs from 'node:fs';
 import path from 'node:path';
 import { projectDir, readStdinJson, toPosix, say, fastOff, runFailOpen } from './lib/io.mjs';
@@ -134,4 +137,4 @@ runFailOpen(async () => {
   } finally {
     releaseLock(fd, lockFile);
   }
-});
+}, 'PostToolUse');

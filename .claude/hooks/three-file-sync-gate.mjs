@@ -16,8 +16,9 @@
 //   条目按目录或文件前缀算。既无 progress.md 又无 docs/design/*.md 的项目一行 git 都不跑、直接放行
 //   （旧行为）。与 C1/C2 各取各的档位，两边都有理由时任一边是 block 就整体 block、理由合并，
 //   advise 档来源的理由在拦停文案里标「（仅提醒）」。
-// 档位（profile.json）：off 静默放行；advise（fast 档）照判照记账但出 systemMessage 不 block；
-//   block（standard/strict）走原逻辑。
+// 档位（profile.json）：C1/C2 这一边三档都是 advise——照判照记账，出 systemMessage 不 block，提醒按 hook-relay
+//   契约另交给 AI（见下）；设计详述分支（design-detail-sync）fast / standard 是 advise、strict 是 block 拦停。
+//   off（只有 overrides 配得出）静默放行。
 // advise 档去重（只管 C1/C2 这一边，设计详述分支不去重）：.three-file-sync-advised 记上次提醒的签名
 //   与时间，签名 = 本轮命中的原因类型集合（C1 代码家底未同步 progress / C2a Spec 改了 CHANGELOG 没改 /
 //   C2b CHANGELOG 改了 Spec 没改）排序后哈希，不含脏文件清单。同一集合一小时内再 Stop 静默（不出
@@ -26,10 +27,14 @@
 //   噪音第一名，下游项目一天 16 次 11 种内容，同一类欠账反复念没人理。整体要拦停时不去重，
 //   拦停文案原样。口径与 stop-gate 共用 lib/advise-dedup.mjs。
 // fail-closed：闸自身出错（含 git status 跑不成）绝不静默放行，一律拦停——树没被看过就不能
-//   当成「树是干净的」。不读 stdin：判定只来自工作树，喂什么都不影响结论。
+//   当成「树是干净的」。判定只来自工作树，stdin 喂什么都不影响结论。
+// 只提醒、不拦的出口走 io.mjs 的 adviseStop：systemMessage 给人、一字不改；stdin 读得懂且 stop_hook_active
+//   明确为 false，同一段话另进 additionalContext 交给 AI；为 true / 缺字段 / 读不懂只给人，不转圈（hook-relay 契约
+//   docs/hook-relay-contract-2026-12.md 做法 2、3）。设计详述的提醒不去重：没同步时每次停下都交一次，同步了就不再出。
+//   stdin 只在那里懒读，拦下（decision JSON 不变）与没话说的路不碰它。
 import fs from 'node:fs';
 import path from 'node:path';
-import { projectDir, git, porcelainZ, classifyChange, relToProject, emit, gateModeOf, runFailClosed } from './lib/io.mjs';
+import { projectDir, git, porcelainZ, classifyChange, relToProject, emit, adviseStop, gateModeOf, runFailClosed } from './lib/io.mjs';
 import { gateLog } from './lib/gatelog.mjs';
 import { listSig, recentlyAdvised, recordAdvised, clearAdvised } from './lib/advise-dedup.mjs';
 
@@ -174,7 +179,7 @@ runFailClosed(async () => {
   if (!blocking) {
     const msg = `[advise] ${reason}`;
     gateLog('three-file-sync-gate', msg);
-    emit({ systemMessage: msg });
+    adviseStop(msg);
     return;
   }
   gateLog('three-file-sync-gate', reason);

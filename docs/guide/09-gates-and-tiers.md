@@ -83,11 +83,11 @@ Windows 纯 PowerShell：`Set-Content .claude/.needs-review clean`、`New-Item -
 | SessionStart | session-rules-banner | 播档位 + 六条核心铁律；`source=compact/resume` 静默，fast 档例外照喊 | recorder | on / on / on | 播报 | — | |
 | SessionStart | recap-on-dirty | 工作树有未提交改动 → 提醒先 `/recap-project` | recorder | off / on / on | 提醒 | — | |
 | PreToolUse `Bash` | pre-commit-check | 命令含 `git commit` 时按 staged 文件的栈跑门禁：`.ts/.tsx` → `npx --no-install tsc --noEmit`；`.py` → `ruff check`，没 ruff 降级 `py_compile` 只认 SyntaxError；`.mjs/.cjs/.js` → `node --check`；大仓启用再跑 `harness verify` | guard | advise / block / block | 任一红 exit 2 拦 commit | 修红；工具没装自动跳过该栈 | |
-| PreToolUse `Bash` | kill-dev-ports | 命令是 `pnpm dev*` 时清 3000/3001/4173/5173/8080 端口占用（`CC_DEV_PORTS` 可改） | recorder | off / on / on | 顺手清场，零输出 | — | |
+| PreToolUse `Bash` | kill-dev-ports | 命令是 `pnpm dev*` 时清 3000/3001/4173/5173/8080 端口占用（`CC_DEV_PORTS` 可改） | recorder | off / on / on | 顺手清场，平常零输出；`CC_DEV_PORTS` 配错时说一句，同一句经标准输出交给 AI | — | |
 | PreToolUse `Bash` | dangerous-pkill-guard | 拦 `pkill -f` 宽泛匹配（锚定命令起始 / 分隔符，`echo "pkill -f"` 不算） | guard | block / block / block | exit 2 | 先 `pgrep` 拿 PID 再 `kill <PID>` | **是** |
 | PreToolUse `Bash` | secret-exfil-guard | 判据是「参数里有没有密钥路径」：任何动词只要参数里有 `.env` 家族 / `id_rsa` / `*.pem` / `credentials` 就拦，只对 ls / stat / test 这类只碰元数据的动词放行；另拦 `env\|printenv\|set` 管进 curl/wget/nc、curl/wget/nc 携带密钥文件；先剥 sudo/nohup/timeout/`bash -c` 壳再判；拦停理由带命中的动词与脱敏后的触发片段 | guard | block / block / block | exit 2 | `.env.example/.sample/.template/.dist` 合法；python heredoc 的正文按代码判不按 shell 切词、代码字符串里的纯正则段、rsync / tar 选项前缀区里的 `--exclude` 模式值不当读取目标；要个别变量按名取 `printf '%s' "$VAR"` | **是** |
 | PreToolUse `Edit\|Write` | no-direct-code-guard | 主 Agent 写业务源码路径 → exit 2；事件带 `agent_id`（子 Agent 内）一律放行 | guard | advise / block / block | 拦 | 路径豁免正则见下；派 implementer | |
-| PreToolUse `Agent` | tdd-gate | `tool_input.subagent_type === 'implementer'`、prompt 含 red-lock 关键词（bug / 修复 / 线上 / 解析器 / 契约 / 迁移 / 鉴权 等中英说法，全表在文件头 `RED_LOCK_KEYWORDS`）且 `.claude/.red-verified` / `.tdd-exempt` 都不在（或已过 2 小时）→ 提醒或拦；不含关键词静默；advise 档同一单子一小时内只提醒一次（`.tdd-gate-advised`） | guard | off / advise / block | 只提醒（stderr，exit 0） | `touch` 两个标记之一，2 小时内有效 | |
+| PreToolUse `Agent` | tdd-gate | `tool_input.subagent_type === 'implementer'`、prompt 含 red-lock 关键词（bug / 修复 / 线上 / 解析器 / 契约 / 迁移 / 鉴权 等中英说法，全表在文件头 `RED_LOCK_KEYWORDS`）且 `.claude/.red-verified` / `.tdd-exempt` 都不在（或已过 2 小时）→ 提醒或拦；不含关键词静默；advise 档同一单子一小时内只提醒一次（`.tdd-gate-advised`） | guard | off / advise / block | 只提醒（exit 0；话写标准错误，同一段经标准输出一行 JSON 交给 AI） | `touch` 两个标记之一，2 小时内有效 | |
 | PostToolUse `Bash` | auto-push | 命令是 `git commit`（允许夹 `-c` / `-C` 全局选项）且本地领先上游 → 自动 push | recorder | off / on / on | 推 | 没配上游不推 | |
 | PostToolUse `Edit\|Write` | mark-review-needed | 业务文件被改 → 登记进 `.claude/.needs-review`（每行一个相对路径，加锁串行写） | recorder | on / on / on | 记 | 根级 `tools/` 与 `.claude/` 豁免；路径归一后出根的不登记 | |
 | PostToolUse `Edit\|Write` | harness-async-verify | 大仓启用时后台跑 `harness verify`，FAIL/BLOCKED exit 2 唤醒主 Agent；180 秒防抖；`asyncRewake`，timeout 300 | guard | off / block / block | 无 catalog 立即退出 | 只在大仓启用时有意义 | |
@@ -95,9 +95,9 @@ Windows 纯 PowerShell：`Set-Content .claude/.needs-review clean`、`New-Item -
 | PreCompact | precompact-gate | 待审未清或代码脏而 progress.md 没动 → `decision: block` 一次，10 分钟冷却 | guard | advise / block / block | 拦一次 | `/record` 后重试 | |
 | PostCompact | postcompact-reinject | 从文件重新派生 Pinned + 待审 + 档位（装了 ext 走 `harness invariants`）注回 | guard（floor） | — | 注回 | — | **是** |
 | Notification `agent_needs_input\|agent_completed\|permission_prompt` | notify | 三类通知转 OSC 777 桌面通知 + BEL，经 `terminalSequence` 由宿主代发 | recorder（floor） | — | 通知 | — | **是** |
-| Stop | stop-gate | `.needs-review` 去空行去 `clean` 后仍有文件 → 拦或提醒；同一清单连拦 3 次第 4 次放行并醒目提示 | guard | off / advise / block | **只提醒** | `echo clean > .claude/.needs-review` | |
-| Stop | three-file-sync-gate | 代码 / 家底脏而 progress.md 没动；Spec / CHANGELOG 只改一份；同一份脏清单一小时内只提醒一次（`.three-file-sync-advised`） | guard | advise / advise / advise | 只提醒 | 写 progress.md / 成对改 | |
-| Stop | three-file-sync-gate（design-detail-sync） | 改了 docs/design/ 某份设计详述代码范围里的代码，设计详述没改 | guard | advise / advise / block | strict 拦 | 同步规则，或只改了测试就补测试名 | 同一个 hook 文件，单独取档 |
+| Stop | stop-gate | `.needs-review` 去空行去 `clean` 后仍有文件 → 拦或提醒；同一清单连拦 3 次第 4 次放行并醒目提示 | guard | off / advise / block | **只提醒**，也交给 AI：`stop_hook_active` 为 false 时 AI 接着走一轮，再停只给人；「引擎包未装」与连拦满次数后放行那几句只给人 | `echo clean > .claude/.needs-review` | |
+| Stop | three-file-sync-gate | 代码 / 家底脏而 progress.md 没动；Spec / CHANGELOG 只改一份；同一份脏清单一小时内只提醒一次（`.three-file-sync-advised`） | guard | advise / advise / advise | 只提醒，也交给 AI（同 stop-gate） | 写 progress.md / 成对改 | |
+| Stop | three-file-sync-gate（design-detail-sync） | 改了 docs/design/ 某份设计详述代码范围里的代码，设计详述没改 | guard | advise / advise / block | 只提醒，也交给 AI；这一项不去重，没同步就每次停下都交；strict 拦 | 同步规则，或只改了测试就补测试名 | 同一个 hook 文件，单独取档 |
 | SubagentStop `implementer\|code-reviewer\|tester\|deployer` | subagent-acceptance-reminder | 注给**刚停下的子 Agent 自己**：结论锚到实际跑过的命令、证不出的写 Not verified；回执 Domain findings 有内容时多一句 | recorder | off / on / on | 注 | 每个完成事件只提醒一次（`.claude/.subagent-reminded` 去重） | |
 
 `settings.json` 还设了 `CLAUDE_CODE_STOP_HOOK_BLOCK_CAP=25` 和 `permissions.ask`（`gh release` / `npm publish` / `docker push` 三条不该豁免的安全底线）、`permissions.deny`（读 `.env` 家族、`id_rsa`、`~/.ssh`、`credentials.json` 等）。
@@ -106,7 +106,7 @@ Windows 纯 PowerShell：`Set-Content .claude/.needs-review clean`、`New-Item -
 
 **tdd-gate 为什么挂 PreToolUse(Agent) 而不是 Bash**。派 Sub-Agent 走 Agent 工具，永远不经过命令行；按命令文本匹配 `implementer` 只会误伤 `cat …implementer.md` 这类读文件的命令（账本里 19 次 strict 拦停按构造全是这么来的），还教会模型换个写法绕闸。现在只看 `tool_input.subagent_type`，派 tester / code-reviewer 不触发。两个标记的**时效 2 小时**（按 mtime）：本仓一枚 9 月 11 日留下的空 `.red-verified` 让闸静默放行了四天，过期标记比没有标记更坏；过期的当场删掉。
 
-沙箱里 standard 档喂 `{"tool_input":{"subagent_type":"implementer"}}`，你会看到（stderr，rc=0）：
+沙箱里 standard 档喂 `{"tool_input":{"subagent_type":"implementer"}}`，你会在标准错误上看到这一段（rc=0）。标准输出另有一行 JSON，把同一段话交给 AI（#162）：
 
 ```
 [advise] TDD 闸门：派 implementer 做 GREEN 实现前须先完成 RED。
@@ -234,7 +234,7 @@ settings 里的 hook 在子 Agent 内同样跑，事件多带 `agent_id` / `agen
 | ② 会话覆盖 | `.claude/.runtime/tier.json` | **只有 `tier set` 写**，hook 只读；未过期才算数（`sticky: true` 且 `expires_epoch: null` 的记录不看过期，到 `tier set standard` 为止）；与默认同档的记录不算覆盖（`source` 仍报 `default`，否则分不出「钉住了」和「刚关掉 fast」） |
 | ③ 治理面自动升档 | `git status --porcelain -z -uall` 里命中 `raise.paths` 的路径 | 运行态目录（`.claude/.runtime/` `.claude/evidence/` `.claude/harness/state/` 等）与 `.needs-review` 不算——否则跑一次闸落一行账本就把档位钉死在 strict |
 
-`gateMode(id)` 的优先级：floor → overrides → 档位表。未登记的 id 按该种类最严值跑并 stderr 警告一句——漏登记不静默。hook 侧调 `gateModeOf(id)` 是动态 import；判定库缺失时退到 `io.mjs` 的 FALLBACK：guard 里 `stop-gate / tdd-gate / three-file-sync-gate` 回 `advise`、其余 guard 回 `block`、recorder 回 `on`——正好是 standard 那一列。
+`gateMode(id)` 的优先级：floor → overrides → 档位表。未登记的 id 按该种类最严值跑，并警告一句——漏登记不静默。这句写标准错误；会转交的钩子放行时，它随那一行 JSON 交给 AI。Stop 两道除外：它们交给 AI 的只是自己那段提醒，不并档位层的话。hook 侧调 `gateModeOf(id)` 是动态 import；判定库缺失时退到 `io.mjs` 的 FALLBACK：guard 里 `stop-gate / tdd-gate / three-file-sync-gate` 回 `advise`、其余 guard 回 `block`、recorder 回 `on`——正好是 standard 那一列。
 
 **三张表必须一致**：`profile.json`、`hooks/lib/tier.mjs` 的 `DEFAULT_PROFILE`、`hooks/lib/io.mjs` 的 `FALLBACK_GUARDS / FALLBACK_ADVISE`。改任何一张都要对另外两张；`tier validate` 只校前一张的内部一致性，不校三张互相对齐（本仓 2026-09-15 逐项核对过，三张一致）。
 

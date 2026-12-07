@@ -3,8 +3,10 @@
 // 平台分支是真差异，不是可省的：POSIX 侧 lsof + kill -9，Windows 侧 netstat -ano + taskkill /F。
 // 端口表默认 3000/3001/4173/5173/8080，可用 CC_DEV_PORTS（逗号分隔整数）改掉——kill -9 打的是
 // 跑这个 hook 的机器，回归套件得能把靶子指到没人用的高位口，别把人家真在跑的 Vite/Next 杀了。
-// 无论清没清到东西都恒 exit 0、零输出——这是顺手清场，不是闸。
-import { readStdinRaw, run, fastOff, runFailOpen } from './lib/io.mjs';
+// 无论清没清到东西都恒 exit 0——这是顺手清场，不是闸。平常零输出；只有 CC_DEV_PORTS 配错（或档位层提醒）时
+//   经 say() 说一句，退出码 0 时宿主不看 stderr，runFailOpen 的 relay 选项在 stdout 再交一行 JSON（PreToolUse，
+//   hook-relay 契约 docs/hook-relay-contract-2026-12.md）。
+import { readStdinRaw, run, say, fastOff, runFailOpen } from './lib/io.mjs';
 
 const DEFAULT_PORTS = [3000, 3001, 4173, 5173, 8080];
 
@@ -22,7 +24,7 @@ function devPorts() {
     .map(Number)
     .filter((n) => n > 0 && n < 65536);
   if (!picked.length) {
-    process.stderr.write('[kill-dev-ports] CC_DEV_PORTS 无合法端口，本次不清\n');
+    say('[kill-dev-ports] CC_DEV_PORTS 无合法端口，本次不清');
     return [];
   }
   return picked;
@@ -73,4 +75,4 @@ runFailOpen(async () => {
     for (const port of ports) killPosix(port);
   }
   sleepMs(1000);
-});
+}, 'PreToolUse');

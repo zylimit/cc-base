@@ -141,7 +141,8 @@ export function context(hookEventName, text) {
 
 /**
  * 一行诊断到 stderr，写出去之后按先后记下来：退出码 0 时宿主不看 stderr，放行也要说的闸
- * 在放行前调 relaySaid() 把这些话原样交给宿主（契约 docs/readable-spec/phase5-design-contract.md I 节）。
+ * 在放行前调 relaySaid() 把这些话原样交给宿主（契约 docs/readable-spec/phase5-design-contract.md I 节）；
+ * 多数钩子由 runFailOpen 的 relay 选项代调（docs/hook-relay-contract-2026-12.md）。
  */
 const said = [];
 export function say(text) {
@@ -179,6 +180,18 @@ export function relaySaid(hookEventName) {
   } catch (_e) {
     // I 节第 5 条：这一行自己出错，不改退出码、不再追加别的输出——同样的话 stderr 上已经有一份
   }
+}
+
+/**
+ * Stop 闸提醒档的出口（hook-relay 契约做法 2、3）：systemMessage 给人，一字不改；输入读得懂且 stop_hook_active
+ * 明确为 false，同一段话另进 additionalContext 交给 AI。为 true / 缺字段或不是布尔 / 读不懂只给人：每次停下最多多一轮。
+ * stdin 只在这里懒读，拦下与没话说的路不碰它；readStdinJson 不抛（空回 {}、读不懂回 null）。只给人的话别走这里，直接 emit。
+ */
+export function adviseStop(text) {
+  const msg = String(text);
+  const ev = readStdinJson();
+  const toAi = Boolean(ev) && ev.stop_hook_active === false;
+  emit(toAi ? { systemMessage: msg, hookSpecificOutput: { hookEventName: 'Stop', additionalContext: msg } } : { systemMessage: msg });
 }
 
 /** 拦停：靠 stdout 的 decision JSON，不靠退出码（Stop / PreCompact / UserPromptExpansion 的契约）。 */
@@ -287,16 +300,20 @@ export function runFailClosed(main, reason) {
 /**
  * fail-open 闸/提醒类 hook：主体异常时留一行可见诊断后放行。
  * 留这一行是有意的——静默吞掉异常等于把「hook 坏了」伪装成「没什么可提醒的」。
+ * 给了 relayEvent（本钩子的事件名）：主体跑完且没拦（退出码不是 2）就 relaySaid 转交这一次说过的话；
+ * 主体崩了的那条照旧只写 stderr、不转交（契约 docs/hook-relay-contract-2026-12.md 做法 1、5）。
  */
-export function runFailOpen(main) {
+export function runFailOpen(main, relayEvent) {
   const fail = (e) => {
     try { say(`[hook] 内部异常，已放行：${errText(e)}`); } catch (_e) { /* 连 stderr 都没有就只能放行 */ }
     // 已经定下的拦停码不因为收尾时的异常被降级：判决先落码、再写诊断，写诊断失败不该翻案
     if (!process.exitCode) process.exitCode = 0;
   };
+  const done = () => { if (relayEvent && process.exitCode !== 2) relaySaid(relayEvent); };
   try {
     const r = main();
-    if (r && typeof r.then === 'function') r.then(undefined, fail);
+    if (r && typeof r.then === 'function') r.then(done, fail);
+    else done();
   } catch (e) {
     fail(e);
   }

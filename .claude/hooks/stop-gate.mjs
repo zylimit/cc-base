@@ -9,19 +9,26 @@
 // 放行契约（向后兼容）：审查通过后 `echo clean > .claude/.needs-review` 即可。
 // 删状态文件一律 rmSync(..., {force:true})：删不掉又被静默吞掉时 .stop-gate-strikes 会残留，
 //   下一轮同一清单立刻撞上限提前放行——闸把自己关了（历史缺陷 81c63c9）。
-// 档位（profile.json）：off 静默放行；advise（fast / standard 档）照判照记账，但出 systemMessage
-//   而不是 decision:block，也不动 .needs-review 与连拦计数；block（strict 档，人当审批者时）
-//   走上面全部逻辑。默认档只提醒是因为放行契约本就是被约束方自己 `echo clean`、外加三振自动
-//   放行，本质是提醒；2026-09-03 一天拦 38 次、单小时 12 次，纯空转。
+// 档位（profile.json）：off（fast 档）静默放行；advise（standard 档）照判照记账，但出 systemMessage
+//   而不是 decision:block，也不动 .needs-review 与连拦计数，提醒按 hook-relay 契约另交给 AI（见下）；
+//   block（strict 档，人当审批者时）走上面全部逻辑。默认档只提醒是因为放行契约本就是被约束方自己
+//   `echo clean`、外加三振自动放行，本质是提醒；2026-09-03 一天拦 38 次、单小时 12 次，纯空转。
 // advise 档去重：.stop-gate-advised（sig= / ts= 两行）记上次提醒的清单签名与时间，同一清单且未满
 //   ADVISE_REPEAT_MS 就静默放行（不出 systemMessage、不写账本）；清单变了、清空后重现、满时限都再提醒一次。
 //   读写与常量在 lib/advise-dedup.mjs，与 three-file-sync-gate / tdd-gate 共用一份。
 //   读写失败一律当没记过（宁可多提醒，不许状态文件坏了就永久静默）；block 档不碰这个文件。
-// fail-closed：闸自身出错（含状态文件清理失败）绝不静默放行，一律拦停。不读 stdin。
+// fail-closed：闸自身出错（含状态文件清理失败）绝不静默放行，一律拦停。
+// 出口（hook-relay 契约 docs/hook-relay-contract-2026-12.md 做法 2、3）：
+//   - advise 档的提醒走 io.mjs 的 adviseStop：systemMessage 给人、一字不改；stdin 读得懂且 stop_hook_active
+//     明确为 false，同一段话另进 additionalContext 交给 AI；为 true / 缺字段 / 读不懂只给人——每次停下最多多一轮。
+//   - 只给人、不交给 AI（直接出 systemMessage）的两种：连拦满 3 次后放行那句（两处，都走 releaseWith）——放行
+//     是为了让会话停下，交给 AI 它会接着走，而计数已清零，同一道闸会再拦 3 次；引擎包未装那句——装不装包是
+//     人的决定，AI 处理不了，这句又不去重，交给 AI 就是每个回合白白多一轮。
+//   - 拦下是 decision JSON，逐字节不变。stdin 只在 adviseStop 里懒读，判定不看它。
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { projectDir, readTextFile, pendingReviewLines, emit, gateModeOf, runFailClosed } from './lib/io.mjs';
+import { projectDir, readTextFile, pendingReviewLines, emit, adviseStop, gateModeOf, runFailClosed } from './lib/io.mjs';
 import { gateLog } from './lib/gatelog.mjs';
 import { recentlyAdvised, recordAdvised, clearAdvised } from './lib/advise-dedup.mjs';
 import { harnessEnabled, harnessExtInstalled, harnessExtMissingNotice, harnessRun, rcInContract, errHead } from './lib/harness.mjs';
@@ -56,10 +63,10 @@ function blockWith(reason) {
 function adviseWith(reason) {
   const msg = `[advise] ${reason}`;
   gateLog('stop-gate', msg);
-  emit({ systemMessage: msg });
+  adviseStop(msg);
 }
 
-/** 达连拦上限时的放行：不是「过了」，是欠账带着放行，必须让人看见。 */
+/** 达连拦上限时的放行：不是「过了」，是欠账带着放行，必须让人看见。只给人、不交给 AI（见文件头「出口」）。 */
 function releaseWith(notice) {
   gateLog('stop-gate', notice);
   emit({ systemMessage: notice });
@@ -98,7 +105,7 @@ runFailClosed(async () => {
         const notice = harnessExtMissingNotice('回执绑定校验（harness receipt verify）');
         if (advise) clearAdvised(advisedFile);
         gateLog('stop-gate', notice);
-        emit({ systemMessage: notice });
+        emit({ systemMessage: notice }); // 只给人、不交给 AI：AI 处理不了，这句又不去重（见文件头「出口」）
         return;
       }
       // stderr 收进变量、stdout 丢弃：引擎崩掉时那几行是唯一有用的线索，要带进诊断

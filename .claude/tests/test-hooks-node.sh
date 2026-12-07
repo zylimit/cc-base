@@ -534,9 +534,9 @@ chk "$([ "$RC" -eq 0 ] && [ "$(jq_ "$OUT" 'String((d.hookSpecificOutput||{}).hoo
 TDKW='{"tool_name":"Agent","tool_input":{"subagent_type":"implementer","prompt":"修线上 bug：解析器漏判空行"}}'
 SB=$(newsb td-impl)
 run_hook tdd-gate "$SB" '{"tool_name":"Agent","tool_input":{"subagent_type":"implementer","prompt":"修线上 bug：解析器漏判空行"}}'
-chk "$([ "$RC" -eq 0 ] && hasq 'TDD 闸门' "$ERRT" && [ -z "$OUT" ] && echo 0 || echo 1)" \
-    "TD-1 派 implementer 且无红锁标记 → standard 档出提醒走 stderr、exit 0（advise 不硬拦）" \
-    "rc=0 且 stderr 含「TDD 闸门」、stdout 空" "rc=$RC out=[$(show "$OUT")] err=[$(show "$ERRT")]"
+chk "$([ "$RC" -eq 0 ] && hasq 'TDD 闸门' "$ERRT" && [ -n "$OUT" ] && [ "$(printf '%s\n' "$OUT" | wc -l)" -eq 1 ] && [ "$(jq_ "$OUT" 'd.hookSpecificOutput.hookEventName === "PreToolUse" && String(d.hookSpecificOutput.additionalContext).includes("TDD 闸门")')" = true ] && echo 0 || echo 1)" \
+    "TD-1 派 implementer 且无红锁标记 → standard 档出提醒、exit 0（advise 不硬拦）：stderr 照旧有提醒，stdout 恰好一行 JSON 把它转交给 AI（#162）" \
+    "rc=0 且 stderr 含「TDD 闸门」、stdout 恰好一行 JSON（hookSpecificOutput.hookEventName 为 PreToolUse，additionalContext 含「TDD 闸门」）" "rc=$RC out=[$(show "$OUT")] err=[$(show "$ERRT")]"
 
 TDLOG=$(cat "$SB/.claude/evidence/gate-block.log" 2>/dev/null || true)
 chk "$(hasq 'tdd-gate' "$TDLOG" && hasq '[advise]' "$TDLOG" && echo 0 || echo 1)" \

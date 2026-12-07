@@ -7,6 +7,9 @@
 //   由来：下游看板 UI 项目两天 23 次提醒、另一项目 30 天 113 次，按框架自己的 red-lock 口径全是误报。
 // advise 档去重：.tdd-gate-advised 记 prompt 前 PROMPT_SIG_CHARS 字的签名，同一单子一小时内重复派
 //   不再重复提醒（口径与 stop-gate 共用 lib/advise-dedup.mjs）；block 档每次都拦、不碰这个文件。
+// 输出形态（hook-relay 契约 docs/hook-relay-contract-2026-12.md）：话一律经 say() 先写 stderr。放行而这一次说过话
+//   （advise 档的提醒、过期标记删不掉那句、档位层的提醒）：退出码 0 时宿主不看 stderr，runFailOpen 的 relay 选项
+//   在 stdout 再交一行 JSON（PreToolUse，不带决定字段）；没说话、strict 档拦下（exit 2）、闸自身崩了，stdout 都是空的。
 import fs from 'node:fs';
 import path from 'node:path';
 import { readStdinJson, git, say, errText, gateModeOf, runFailOpen } from './lib/io.mjs';
@@ -81,4 +84,4 @@ runFailOpen(async () => {
   gateLog('tdd-gate', block
     ? '未验红即派 implementer 写码，strict 档拦停'
     : '[advise] 未验红即派 implementer，standard 档只提醒');
-});
+}, 'PreToolUse');

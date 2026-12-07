@@ -1,5 +1,7 @@
 // PreToolUse(Edit|Write)：检测主 Agent 是否直接写业务源码，是则警告并 exit 2 拦下。
 // 档位（profile.json）：off 静默放行；advise（fast 档）只警告不拦（exit 0）；block 走原逻辑。
+// 输出形态（hook-relay 契约 docs/hook-relay-contract-2026-12.md）：话经 say() 先写 stderr；advise 档放行时退出码 0、
+//   宿主不看 stderr，runFailOpen 的 relay 选项在 stdout 再交一行 JSON（PreToolUse）；拦下（exit 2）与没话说 stdout 为空。
 import { readStdinJson, subagentIdOf, toPosix, say, gateModeOf, runFailOpen } from './lib/io.mjs';
 import { gateLog } from './lib/gatelog.mjs';
 
@@ -34,4 +36,4 @@ runFailOpen(async () => {
   say(`⚠️  [no-direct-code-guard] 主 Agent 不应直接写业务源码：${filePath}`);
   say('请派 implementer Sub-Agent 来编写，保持职责边界。');
   gateLog('no-direct-code-guard', `${mode === 'advise' ? '[advise] ' : ''}主 Agent 直接写业务源码被拦：${filePath}`);
-});
+}, 'PreToolUse');

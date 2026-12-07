@@ -9,9 +9,12 @@
 // 摘要预算：只回 gate + 失败/受阻 check 前 5 条 + 属性缺口计数，不贴全量 JSON。
 // 引擎包未装的提醒每个 session 只说一次、只记一次账：.claude/.runtime/async-verify-ext-notice 记已经
 //   提醒过的 session 标识（stdin 的 session_id，没有就按天）。下游 30 天这一句记了 38 条，内容一字不差。
+// 退出码 0 而说过话（引擎包未装、标记写不下、档位层的提醒）：宿主不看 stderr，同样的话由 relaySaid 在 stdout
+//   再交一行 JSON（PostToolUse，hook-relay 契约 docs/hook-relay-contract-2026-12.md）；异步钩子的输出下一轮交付。
+//   exit 2 的唤醒照旧只走 stderr、不出这一行；没说话 stdout 为空。
 import fs from 'node:fs';
 import path from 'node:path';
-import { projectDir, readStdinRaw, readTextFile, say, errText, fastOff } from './lib/io.mjs';
+import { projectDir, readStdinRaw, readTextFile, say, relaySaid, errText, fastOff } from './lib/io.mjs';
 import { gateLog } from './lib/gatelog.mjs';
 import { harnessEnabled, harnessExtInstalled, harnessExtMissingNotice, harnessRun, rcInContract, errHead } from './lib/harness.mjs';
 
@@ -124,8 +127,10 @@ async function main() {
 
 // 闸自身崩了（stdin 读不了、防抖文件读写抛错、判定中途出岔）不许静默 exit 0——那等于把
 // 「早警根本没跑」伪装成「跑过了、没问题」。本 hook 没有 decision 通道，fail-closed 在这里
-// 的形态是唤醒：一行诊断 + exit 2，主 Agent 至少知道这轮没人验过。
-main().catch((e) => {
+// 的形态是唤醒：一行诊断 + exit 2，主 Agent 至少知道这轮没人验过。崩了的那条不转交（唤醒本身就把 stderr 交出去了）。
+main().then(() => {
+  if (process.exitCode !== 2) relaySaid('PostToolUse');
+}, (e) => {
   process.exitCode = 2;
   say(`[harness-async-verify] 早警自身异常，按唤醒处理（本轮未验）：${errText(e)}`);
 });

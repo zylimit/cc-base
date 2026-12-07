@@ -15,7 +15,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { porcelainZ } from './io.mjs';
+import { porcelainZ, say } from './io.mjs';
 
 export const TIERS = ['fast', 'standard', 'strict'];
 export const MAX_FAST_SECONDS = 8 * 3600;   // fast 档硬上限，写侧截断、读侧再夹一次
@@ -262,7 +262,7 @@ function dirtyPaths(root) {
     // git 二进制不在：按设计不抬（不是抬），但要出声——静默等于「今天家底改动不算数」没人知道。
     // 「在但不是仓」不算异常（框架允许装在非 git 目录），那种情况照常不抬、不喊。
     dirtyCache.set('__git_warned__', true);
-    process.stderr.write('[tier] 找不到 git，治理面自动升档本轮跳过（按当前档跑）\n');
+    say('[tier] 找不到 git，治理面自动升档本轮跳过（按当前档跑）');
   }
   // 只有 git 真跑成了才算「看过工作树」：非 0 退出时不拿半截 stdout 当改动集。
   if (st.status === 0) {
@@ -336,7 +336,8 @@ const warned = new Set();
 function warnUnregistered(id) {
   if (warned.has(id)) return;
   warned.add(id);
-  try { fs.writeSync(2, `[tier] 闸 ${id} 不在 profile.hooks 表里，本次按最严档跑；请补登记或确认它是否属于 floor。\n`); } catch (_e) { /* 提醒发不出去不影响判定 */ }
+  // 经 say()：会转交的钩子放行时，这句随那一行 JSON 一起交出去（hook-relay 契约做法 4）
+  try { say(`[tier] 闸 ${id} 不在 profile.hooks 表里，本次按最严档跑；请补登记或确认它是否属于 floor。`); } catch (_e) { /* 提醒发不出去不影响判定 */ }
 }
 
 /**

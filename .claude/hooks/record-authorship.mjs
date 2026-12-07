@@ -12,6 +12,9 @@
 //   判定就失明，而这本账不拦任何东西、省不出什么（#50）。
 // 这是记账不是闸：任何内部错误一律 exit 0（PostToolUse 的非 0 退出码会回灌工具结果），
 //   只往 stderr 写一行说明；引擎调用套 10 秒超时，一次卡死不许拖住每一次 Edit。
+// 说过话（台账没记上那句、档位层的提醒）：话经 say() 先写 stderr，退出码 0 时宿主不看 stderr，runFailOpen 的
+//   relay 选项在 stdout 再交一行 JSON（PostToolUse，hook-relay 契约 docs/hook-relay-contract-2026-12.md）；
+//   没说话 stdout 为空，闸自身崩了只写 stderr、不转交。
 import fs from 'node:fs';
 import path from 'node:path';
 import { projectDir, readStdinJson, subagentIdOf, toPosix, say, fastOff, runFailOpen } from './lib/io.mjs';
@@ -73,4 +76,4 @@ runFailOpen(async () => {
     const head = String(r.stderr || '').split(/\r?\n/).find((l) => l.trim() !== '') || '';
     say(`[record-authorship] 作者台账未记上（${rel} ← ${author}）：harness authorship record 退出码 ${r.status}。${head}`);
   }
-});
+}, 'PostToolUse');
