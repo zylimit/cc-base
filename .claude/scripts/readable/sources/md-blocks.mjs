@@ -225,7 +225,7 @@ export function marksOnly(blocks, lays, label) {
 }
 
 // 测试注入点（契约 B 节）：切出来的第一块带字的少最后一个字，还原自检应当拦下并点名到行。at 是这一份认的注入点名：
-// 需求规格是 READABLE_FAIL_AT=spec-cut；现有的架构文档只有第一份认 arch-doc-cut，别的几份不认（at 为 null）。
+// 需求规格是 READABLE_FAIL_AT=spec-cut；现有的架构文档只有第一份认 arch-doc-cut、口径库只有第一份认 biz-doc-cut，别的几份不认（at 为 null）。
 // 这一份里一块带字的都没有就没有字可少，直接报错——注入点不许悄悄什么都不做。
 function injectCut(blocks, label, at) {
   if (at == null || process.env.READABLE_FAIL_AT !== at) return;
@@ -246,10 +246,10 @@ export function chunk(src, label = '需求规格', cutAt = 'spec-cut') {
   return { blocks, sections };
 }
 
-// 读一份 Markdown 并切块。what 是给人看的这一份是什么（「需求规格」「现有架构文档」），报错里连同路径一起点名。
+// 读一份 Markdown 并切块。what 是给人看的这一份是什么（「需求规格」「现有架构文档」，第五期的「口径库」「上手文档」经 sources/biz-guide.mjs 也走这里），报错里连同路径一起点名。
 // 写了路径而文件不存在（或不是文件）时抛错：多半是路径写错了，悄悄不出比报错更坏；入口在读配置时已按退出码 2 点名，这里是兜底。
 // 按严格的 UTF-8 解：坏字节默认会被换成替换符，那就是悄悄丢了字，宁可报错。
-function readMd(root, rel, what, cutAt) {
+export function readMd(root, rel, what, cutAt) {
   const abs = join(root, rel);
   if (!existsSync(abs) || !statSync(abs).isFile()) throw new SpecLoss(`${what} ${rel} 不存在或不是文件，不切块`);
   let src;

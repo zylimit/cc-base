@@ -89,7 +89,7 @@ eq "两份撞同一编号 PR-CAL-02：两份的 gaps 各恰多一条，句子点
 fj "$B" "$TMP/f2.json"; eq "两次取事实逐字节相同" "y" "$(cmp -s "$F" "$TMP/f2.json" && echo y || echo n)"
 
 # 9 打死：没有设计详述的项目被多出东西（模块上多了 designDocs 键 / 事实别处变了）；ignore 命中整个目录时还算
-N="$TMP/n"; cp -r "$B" "$N"; rm -rf "$N/docs/design"; fj "$N" "$TMP/n.json"
+N="$TMP/n"; cp -r "$B" "$N"; rm -rf "$N/docs/design"; node -e 'const fs=require("fs"),f=process.argv[1],c=JSON.parse(fs.readFileSync(f,"utf8"));delete c.guides;fs.writeFileSync(f,JSON.stringify(c))' "$N/docs/readable-src/config.json"; fj "$N" "$TMP/n.json"
 E="$TMP/e"; cp -r "$B" "$E"; rm -f "$E"/docs/design/*.md; fj "$E" "$TMP/e.json"; G="$TMP/g"; cp -r "$B" "$G"; cfg "$G" '["docs/design/"]'; fj "$G" "$TMP/g.json"
 nodes() { nj 'const f=J(process.argv[1]);console.log(S(f.designDocs)+"|"+S(f.designOrphanTags)+"|"+f.arch.modules.filter(m=>"designDocs" in m).length)' "$1"; }
 eq "没有 docs/design/：designDocs、designOrphanTags 是两个空数组，模块上没有 designDocs 这个键" "[]|[]|0" "$(nodes "$TMP/n.json")"
@@ -98,8 +98,8 @@ eq "ignore 命中 docs/design/ 整个目录：全部不算，designDocs 是空�
 OLD="$TMP/old"; mkdir -p "$OLD"
 if git -C "$REPO_ROOT" archive "$PIN" .claude/scripts/readable-docs.mjs .claude/scripts/readable 2>/dev/null | tar -x -C "$OLD" 2>/dev/null && [ -f "$OLD/.claude/scripts/readable-docs.mjs" ] && ! grep -rqF designDocs "$OLD/.claude/scripts"; then
   env -u CLAUDE_PROJECT_DIR node "$OLD/.claude/scripts/readable-docs.mjs" build --facts-json --root "$N" >"$TMP/o.json" 2>/dev/null || true
-  eq "没有 docs/design/：去掉那两个空数组与 tests（测试设计那一份，test-readable-test-facts.sh 另验）后，事实与这一期之前的生成器（提交 ${PIN}）取出来的相同" "same" \
-    "$(nj 'const a=J(process.argv[1]),b=J(process.argv[2]);delete a.designDocs;delete a.designOrphanTags;delete a.tests;console.log(S(a)===S(b)?"same":"differ："+Object.keys(a).filter(k=>S(a[k])!==S(b[k])).join())' "$TMP/n.json" "$TMP/o.json")"
+  eq "没有 docs/design/（配置里没有 guides，同老项目）：去掉那两个空数组、tests（测试设计那一份，test-readable-test-facts.sh 另验）与 biz、guide 两个 null（业务入门与上手指南，test-readable-biz-guide-facts.sh 另验）后，事实与这一期之前的生成器（提交 ${PIN}）取出来的相同" "same" \
+    "$(nj 'const a=J(process.argv[1]),b=J(process.argv[2]);delete a.designDocs;delete a.designOrphanTags;delete a.tests;if(a.biz===null&&a.guide===null){delete a.biz;delete a.guide}console.log(S(a)===S(b)?"same":"differ："+Object.keys(a).filter(k=>S(a[k])!==S(b[k])).join())' "$TMP/n.json" "$TMP/o.json")"
 else skip "与这一期之前的生成器比事实：git 里取不到提交 ${PIN} 的生成器（浅克隆属正常），未执行 != 通过"; fi
 
 # 10 打死：规则的认法搬进共用库后 design-trace 的行为悄悄变了（它是发版链上的闸）

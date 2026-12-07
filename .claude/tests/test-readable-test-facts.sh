@@ -100,14 +100,14 @@ P1=$(st); printf 'def test_more(): pass\n' >>"$S1/$PY"; printf 'def test_n(): pa
 eq "导读 doc:test：写过后 pending 不列；加一个用例、加一个文件仍不列（指纹只算层的 id、标题、run）；改了某层的 run 标待更新" "null|null|false:stale" "$P1|$P2|$P3"
 
 # 12 打死：没有测试文件时 tests 不是 null / 报数多出一行 / pending 多出键；与这一期之前的生成器比逐字节
-N="$TMP/n"; cp -r "$B" "$N"; rm -rf "${N:?}/backend/tests/unit" "${N:?}/${SH:?}" "${N:?}/frontend/src" "${N:?}/frontend/tests" "${N:?}/${RT:?}" "${N:?}/tools"; fj "$N" "$TMP/n.json"; pj "$N" "$TMP/np.json"
+N="$TMP/n"; cp -r "$B" "$N"; rm -rf "${N:?}/backend/tests/unit" "${N:?}/${SH:?}" "${N:?}/frontend/src" "${N:?}/frontend/tests" "${N:?}/${RT:?}" "${N:?}/tools"; node -e 'const fs=require("fs"),f=process.argv[1],c=JSON.parse(fs.readFileSync(f,"utf8"));delete c.guides;fs.writeFileSync(f,JSON.stringify(c))' "$N/docs/readable-src/config.json"; fj "$N" "$TMP/n.json"; pj "$N" "$TMP/np.json"
 eq "一个测试文件都没有（测试目录里只剩 .txt、node_modules 里的不算）：事实里 tests 是 null，报数没有测试设计那一行，pending 没有 testDoc" "null|0|n" \
   "$(nj 'const f=J(A[1]);console.log(("tests" in f?S(f.tests):"缺键")+"|"+(fs.readFileSync(A[1]+".err","utf8").match(/测试设计/g)||[]).length+"|"+("testDoc" in J(A[2])?"y":"n"))' "$TMP/n.json" "$TMP/np.json")"
 OLD="$TMP/old"; mkdir -p "$OLD"
 if git -C "$REPO_ROOT" archive "$PIN" .claude/scripts 2>/dev/null | tar -x -C "$OLD" 2>/dev/null && [ -f "$OLD/.claude/scripts/readable-docs.mjs" ] && [ ! -e "$OLD/.claude/scripts/readable/sources/tests-scan.mjs" ]; then
   OE="$OLD/.claude/scripts/readable-docs.mjs"; fj "$N" "$TMP/no.json" "$OE"; pj "$N" "$TMP/op.json" "$OE"
-  eq "一个测试文件都没有：去掉 tests 后的事实、报数（stderr）、pending --json 都与这一期之前的生成器（提交 ${PIN}）逐字节相同" "same|same|same" \
-    "$(nj 'const a=J(A[1]),b=J(A[2]);delete a.tests;console.log(S(a)===S(b)?"same":"differ："+Object.keys(a).filter(k=>S(a[k])!==S(b[k])).join())' "$TMP/n.json" "$TMP/no.json")|$(cmp -s "$TMP/n.json.err" "$TMP/no.json.err" && echo same || echo differ)|$(cmp -s "$TMP/np.json" "$TMP/op.json" && echo same || echo differ)"
+  eq "一个测试文件都没有（配置里没有 guides，同老项目）：去掉 tests 与 biz、guide 两个 null 后的事实、报数（stderr）、pending --json 都与这一期之前的生成器（提交 ${PIN}）逐字节相同" "same|same|same" \
+    "$(nj 'const a=J(A[1]),b=J(A[2]);delete a.tests;if(a.biz===null&&a.guide===null){delete a.biz;delete a.guide}console.log(S(a)===S(b)?"same":"differ："+Object.keys(a).filter(k=>S(a[k])!==S(b[k])).join())' "$TMP/n.json" "$TMP/no.json")|$(cmp -s "$TMP/n.json.err" "$TMP/no.json.err" && echo same || echo differ)|$(cmp -s "$TMP/np.json" "$TMP/op.json" && echo same || echo differ)"
 else skip "与这一期之前的生成器比：git 里取不到提交 ${PIN} 的生成器（浅克隆属正常），未执行 != 通过"; fi
 
 # 13 打死：.gitignore 排掉的目录里的测试混进来 / 没跟踪的、add -f 强加的漏了 / 已跟踪而磁盘上删了的还在 / 找不到 git 就整次失败（A 节、F 节「只取 git 认的文件」）

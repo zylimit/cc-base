@@ -131,11 +131,12 @@ function figures(S, all, out) {
 
 // rd：核对器的目录读取器（check.mjs 的 reader）；spec：重新切的块，没配需求规格的是 null；label：给人看的位置前缀。
 // dir：这一份的页面所在的目录（需求规格是 spec）；tag：接在页面路径后面、点名是哪一份的字（需求规格不加，与加这个参数之前逐字相同）。
-export function specFacts(rd, spec, label, { dir = 'spec', tag = '' } = {}) {
+// rels：只读这几页（业务入门首页上的规则与例外，第五期契约 E 节）；不给就读 dir 下的全部页面，与加这个参数之前相同。
+export function specFacts(rd, spec, label, { dir = 'spec', tag = '', rels: only = null } = {}) {
   const out = [];
   if (!spec) return { problems: out, read: 0 };
   const PAGE = pageRe(dir), num = (rel) => { const m = PAGE.exec(rel); return m ? Number(m[1]) : Infinity; };
-  const rels = rd.html.filter((r) => r.startsWith(`${dir}/`)).sort((a, b) => num(a) - num(b) || cmp(a, b));
+  const rels = (only ? only.filter((r) => rd.html.includes(r)) : rd.html.filter((r) => r.startsWith(`${dir}/`))).sort((a, b) => num(a) - num(b) || cmp(a, b));
   const seen = new Map(), P = [], at = new Map(), printAll = [], figAll = [];
   let read = 0;
   for (const rel of rels) {

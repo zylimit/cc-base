@@ -18,6 +18,8 @@ export function readJson(root, rel, what) {
 // archDocs（第三期契约 A 节、D 节末段）：现有的架构文档与决策记录，可以没有。只认 Markdown（.md，大小写不论）；同一个路径写了两遍
 // （./a.md 与 a.md 规范化之后是同一个，也算）；写了路径而文件不存在——三种都同 ddl 一样退出码 2 并点名。
 // 页面按它们在清单里的先后编号出在 arch/doc-<两位序号>/，重了的会出两份一模一样的，多半是手误。
+// guides（第五期契约 docs/readable-spec/phase5-biz-guide-contract.md A 节）：项目原有的上手文档，校验同 archDocs。没有这一项交回 null——
+// 不出上手指南，老项目不改配置页面就不变；空数组照样出（没有 README 的项目正需要它）。两者不是一回事，所以写成 null 也算错、退出码 2。
 export function loadConfig(root) {
   if (!existsSync(join(root, CONFIG))) bad(`配置不存在：${CONFIG}（先跑 init）`);
   const cfg = readJson(root, CONFIG, '配置');
@@ -48,13 +50,19 @@ export function loadConfig(root) {
   ddl.forEach((f, i) => must(`ddl[${i}]`, f, 'file'));
   codeRoots.forEach((d, i) => must(`codeRoots[${i}]`, d, 'dir'));
   if (cfg.spec != null) must('spec', cfg.spec, 'file');
-  const seen = new Map();
-  archDocs.forEach((f, i) => {
-    if (!/\.md$/i.test(f)) bad(`配置里的 archDocs[${i}] = ${f} 不是 Markdown：现有的架构文档只认 .md`);
-    const n = posix.normalize(f.replace(/\\/g, '/'));
-    if (seen.has(n)) bad(`配置的 archDocs 里同一个路径写了两遍：archDocs[${seen.get(n)}] 与 archDocs[${i}] 都是 ${n}`);
-    seen.set(n, i);
-  });
-  archDocs.forEach((f, i) => must(`archDocs[${i}]`, f, 'file'));
-  return { ...cfg, ddl, codeRoots, ignore, archDocs };
+  // 现成的 Markdown 清单：先查写法（只认 .md、同一个路径不许写两遍），再逐个查路径；what 是报错里称呼这一类文档的字。
+  const mdList = (key, docs, what) => {
+    const seen = new Map();
+    docs.forEach((f, i) => {
+      if (!/\.md$/i.test(f)) bad(`配置里的 ${key}[${i}] = ${f} 不是 Markdown：${what}只认 .md`);
+      const n = posix.normalize(f.replace(/\\/g, '/'));
+      if (seen.has(n)) bad(`配置的 ${key} 里同一个路径写了两遍：${key}[${seen.get(n)}] 与 ${key}[${i}] 都是 ${n}`);
+      seen.set(n, i);
+    });
+    docs.forEach((f, i) => must(`${key}[${i}]`, f, 'file'));
+  };
+  mdList('archDocs', archDocs, '现有的架构文档');
+  const guides = cfg.guides === undefined ? null : list('guides', true); // 写成 null、不是数组、有一项不是非空字符串，都在 list 里报
+  if (guides) mdList('guides', guides, '现成的上手文档');
+  return { ...cfg, ddl, codeRoots, ignore, archDocs, guides };
 }

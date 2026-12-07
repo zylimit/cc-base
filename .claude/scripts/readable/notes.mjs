@@ -16,7 +16,7 @@ import { readJson } from './config.mjs';
 import { readArchMap } from './arch-map.mjs';
 import { archAnchors, pendingArch } from './notes-arch.mjs';
 import { readTestMap, testAnchors, withTestPending } from './notes-test.mjs';
-
+import { bizGuideAnchors, withBizGuidePending } from './notes-biz-guide.mjs';
 export { ConfigError };
 export { CONFIG, loadConfig } from './config.mjs';
 export const MAP = 'docs/readable-src/map.json';
@@ -131,7 +131,7 @@ export function anchorIndex(model) {
   }
   for (const g of model.groups) idx.set(groupAnchor(g.id), { fp: fingerprint(groupSlice(g)), file: fileFor('group', g.id) });
   idx.set(docAnchor(DB_DOC), { fp: fingerprint(docSlice(model.groups)), file: fileFor('doc', DB_DOC) });
-  archAnchors(model.arch, idx); testAnchors(model.tests, idx); // module:<id> 与 doc:arch（第三期契约 C 节）、doc:test（第五期测试契约 C 节），切片在 notes-arch.mjs、notes-test.mjs
+  archAnchors(model.arch, idx); testAnchors(model.tests, idx); bizGuideAnchors(model, idx); // module:<id> 与 doc:arch（第三期契约 C 节）、doc:test（第五期测试契约 C 节）、doc:biz 与 doc:guide（第五期契约 C 节），切片在 notes-arch.mjs、notes-test.mjs、notes-biz-guide.mjs
   return idx;
 }
 
@@ -153,7 +153,7 @@ export function bindNotes(root, model) {
 const KINDS = ['table', 'column', 'group', 'doc', 'module'];
 function anchorProblem(anchor, idx) {
   if (!anchor) return '「## 」后面没写锚点';
-  if (!KINDS.includes(anchorKind(anchor))) return `认不出锚点「${anchor}」：第一期只认 table:<表>、column:<表>.<列>、group:<组 id>、doc:db，第三期加 module:<模块 id>、doc:arch，第五期加 doc:test`;
+  if (!KINDS.includes(anchorKind(anchor))) return `认不出锚点「${anchor}」：第一期只认 table:<表>、column:<表>.<列>、group:<组 id>、doc:db，第三期加 module:<模块 id>、doc:arch，第五期加 doc:test、doc:biz、doc:guide`;
   const near = [...idx.keys()].find((k) => k.toLowerCase() === anchor.toLowerCase());
   return `锚点 ${anchor} 在现行的文档模型里不存在${near ? `（大小写不同的有 ${near}）` : ''}`;
 }
@@ -296,5 +296,5 @@ export function pendingList(root, model) {
     modules: arch.modules.length, missingModules: arch.modules.filter((x) => x.missing).length, archDoc: arch.archDoc !== null,
     maxModuleContextBytes: arch.modules.reduce((m, x) => Math.max(m, x.contextBytes), 0),
   };
-  return withTestPending({ summary, tables, groups, doc, orphans, ...arch }, model, stored, stale); // 第五期：doc:test；没有测试设计的原样交回
+  return withBizGuidePending(withTestPending({ summary, tables, groups, doc, orphans, ...arch }, model, stored, stale), model, stored, stale); // 第五期：doc:test，再 doc:biz、doc:guide；没有那一份的原样交回
 }

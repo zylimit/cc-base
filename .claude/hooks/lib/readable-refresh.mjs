@@ -98,7 +98,7 @@ function configGaps(root) {
   const list = (key, xs) => (Array.isArray(xs) && xs.length
     ? `${key} 漏了 ${xs.slice(0, LIST_CAP).join('、')}${xs.length > LIST_CAP ? ` 等 ${xs.length} 个` : ''}` : null);
   const gaps = m && typeof m === 'object'
-    ? [list('ddl', m.ddl), list('codeRoots', m.codeRoots), m.spec ? `spec 是 null 而根目录有 ${m.spec}` : null, list('archDocs', m.archDocs)].filter(Boolean) : [];
+    ? [list('ddl', m.ddl), list('codeRoots', m.codeRoots), m.spec ? `spec 是 null 而根目录有 ${m.spec}` : null, list('archDocs', m.archDocs), list('guides', m.guides)].filter(Boolean) : [];
   // 退出码说有漏、却一样都认不出来：输出的形状不对，不当成「没漏」
   return gaps.length ? { gaps } : { error: 'init --suggest --json 退出码 1，输出里却认不出漏了什么' };
 }

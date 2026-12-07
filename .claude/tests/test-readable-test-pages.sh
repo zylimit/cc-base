@@ -21,7 +21,7 @@ fj() { nd build --facts-json --root "$1" >"$2" 2>/dev/null || true; }
 yn() { if "$@" >/dev/null 2>&1; then printf y; else printf n; fi; }
 sm() { if [ "$1" = none ] || [ "$2" = none ]; then echo none; elif [ "$1" = "$2" ]; then echo same; else echo differ; fi; }  # 任一边取不到哈希（none）判不相同，不拿 none 比 none
 hs() { (cd "$1/docs/readable" 2>/dev/null && { find . -type f | sort; find . -type f | sort | xargs cat; } | cksum) || echo none; }
-hx() { (cd "$1/docs/readable" 2>/dev/null && find . -type f ! -path './test/*' ! -path ./index.html | sort >"$TMP/hx-list.txt" && { cat "$TMP/hx-list.txt"; xargs cat <"$TMP/hx-list.txt"; } | cksum) || echo none; }  # 除了总首页与 test/；清单不放 $TMP/l（那是夹具 L 的目录）
+hx() { (cd "$1/docs/readable" 2>/dev/null && find . -type f ! -path './test/*' ! -path './biz/*' ! -path './guide/*' ! -path ./index.html | sort >"$TMP/hx-list.txt" && { cat "$TMP/hx-list.txt"; xargs cat <"$TMP/hx-list.txt"; } | cksum) || echo none; }  # 除了总首页、test/ 与 biz/、guide/；清单不放 $TMP/l（那是夹具 L 的目录）
 w() { mkdir -p "$(dirname "$R/$1")"; local f=$1; shift; printf '%s\n' "$@" >"$R/$f"; }
 cat >"$TMP/p.js" <<'JS'
 const fs=require('fs'),J=f=>JSON.parse(fs.readFileSync(f,'utf8')),rd=f=>fs.readFileSync(f,'utf8'),sq=s=>String(s).replace(/\s+/g,''),IP=process.env.IP,red=s=>String(s).split(IP).join('〔已隐去〕').split('demo:'+process.env.PW).join('〔已隐去〕');
@@ -75,7 +75,7 @@ w backend/tests/run.sh 'echo ok'; w frontend/src/cart.test.ts "it('连 $IP 的�
 w "frontend/tests/$IP/ip.spec.js" "test('ip', () => {});"; w test_root.py 'def test_r(): pass'; w app/util.py 'X = 1'; nd init --root "$R" >/dev/null 2>&1 || true
 B="$TMP/b"; cp -r "$F0" "$B"; bd "$B"; ck "$B"; FB="$TMP/fb.json"; fj "$B" "$FB"; HB=$(hs "$B")
 L="$TMP/l"; cp -r "$F0" "$L"; tl "$L" "DB=$IP pytest tests/unit"; bd "$L"; LB=$RB; ck "$L"; LC=$RC; FL="$TMP/fl.json"; fj "$L" "$FL"
-N0="$TMP/n0"; cp -r "$F0" "$N0"; rm -rf "${N0:?}/backend/tests/unit" "${N0:?}/backend/tests/run.sh" "${N0:?}/frontend/src" "${N0:?}/frontend/tests" "${N0:?}/test_root.py"; N="$TMP/n"; cp -r "$N0" "$N"; bd "$N"; HN=$(hs "$N")
+N0="$TMP/n0"; cp -r "$F0" "$N0"; rm -rf "${N0:?}/backend/tests/unit" "${N0:?}/backend/tests/run.sh" "${N0:?}/frontend/src" "${N0:?}/frontend/tests" "${N0:?}/test_root.py"; node -e 'const fs=require("fs"),f=process.argv[1],c=JSON.parse(fs.readFileSync(f,"utf8"));delete c.guides;fs.writeFileSync(f,JSON.stringify(c))' "$N0/docs/readable-src/config.json"; N="$TMP/n"; cp -r "$N0" "$N"; bd "$N"; HN=$(hs "$N")
 
 # 1 打死：漏出页面 / 干净夹具上核对误报 / 摘要不报测试设计 / 总首页没有入口
 eq "页面齐全：build 0，test/index.html 与每层一页都在；未动过 check 退出码 0、摘要有「测试设计 11 个文件、42 条用例」；总首页有「测试设计」入口链到 test/index.html；测试设计首页没写导读时写「还没有导读」" "0|y|0|y|y|y" \
@@ -163,7 +163,7 @@ eq "带隐去的路径 web/〔已隐去〕/a.test.js 提到两条需求：页面
 OLD="$TMP/old"; mkdir -p "$OLD"
 if git -C "$REPO_ROOT" archive "$PIN" .claude/scripts 2>/dev/null | tar -x -C "$OLD" 2>/dev/null && [ -f "$OLD/.claude/scripts/readable-docs.mjs" ] && [ ! -e "$OLD/.claude/scripts/readable/render/test.mjs" ]; then
   O1="$TMP/o1"; cp -r "$N0" "$O1"; O2="$TMP/o2"; cp -r "$F0" "$O2"; E="$OLD/.claude/scripts/readable-docs.mjs" bd "$O1"; OB1=$RB; E="$OLD/.claude/scripts/readable-docs.mjs" bd "$O2"; OB2=$RB
-  eq "与这一期之前的生成器（提交 ${PIN}）比：没有测试文件时整套页面逐字节相同；有测试文件时除了总首页 index.html 与 test/ 下的页，其余也逐字节相同（取不到哈希的一边记 none、判不相同；前两栏自证旧版两次 build 都是 0，末一栏自证比的真是旧版：出了总首页、不出 test/）" "0|0|same|same|yn" "$OB1|$OB2|$(sm "$HN" "$(hs "$O1")")|$(sm "$(hx "$B")" "$(hx "$O2")")|$(yn test -f "$O2/docs/readable/index.html")$(yn test -e "$O2/docs/readable/test")"
+  eq "与这一期之前的生成器（提交 ${PIN}）比：没有测试文件时整套页面逐字节相同；有测试文件时除了总首页 index.html 与 test/、biz/、guide/ 下的页，其余也逐字节相同（没有测试文件的那份配置去掉 guides，同老项目；有测试文件的那份留着 init 起草的 guides，上手指南另验）（取不到哈希的一边记 none、判不相同；前两栏自证旧版两次 build 都是 0，末一栏自证比的真是旧版：出了总首页、不出 test/）" "0|0|same|same|yn" "$OB1|$OB2|$(sm "$HN" "$(hs "$O1")")|$(sm "$(hx "$B")" "$(hx "$O2")")|$(yn test -f "$O2/docs/readable/index.html")$(yn test -e "$O2/docs/readable/test")"
 else skip "与这一期之前的生成器比：git 里取不到提交 ${PIN} 的生成器（浅克隆属正常），未执行 != 通过"; fi
 
 echo "----- test-readable-test-pages: PASS=$PASS FAIL=$FAIL SKIPPED=$SKIP -----"

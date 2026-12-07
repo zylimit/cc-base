@@ -8,3 +8,4 @@
 - [阈值与零输出断言](threshold-and-quiet-assertions.md) — 参照别取会被被测缺陷污染的整仓基线、零输出连 rc 判且夹具自证进了改动集、doctor 测试收 $1 而同步闸测试要拷三样成 .claude 形状验牙、哈希哨兵 none 两边相等别判 same
 - [地板闸平表补测](../../../docs/agent-notes/tester/floor-gate-table-tests.md) — 多行命令走 fd 3 平表、glob 代替字面测 heredoc 边界、无害孪生隔离探针、假凭据运行时拼、撇号吞行是切词器易碎区
 - [git 夹具测试写法](git-fixture-tests.md) — 坏 index 够 32 字节才报两行、子模块与 worktree 夹具怎么建、钩子环境读错子仓要 add -f 的被排文件才露馅、git 进子模块留着配置类变量
+- [业务入门与上手指南测试](readable-biz-guide-tests.md) — set -e 下命令替换里的 grep 要 || true、手改用例只数本期前缀、新配置项让老套逐字节比红的改法（新键只在为 null 时删）、核对类变异要放宽不要删字段、test-pages 以 root 跑有两条 SKIPPED

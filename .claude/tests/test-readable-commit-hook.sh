@@ -69,6 +69,9 @@ chk "$([ "$RC|$(has 'git add docs/readable')" = "0|y" ] && echo 0 || echo 1)" "f
 # 9 打死：配置漏了项目里的建表文件却不吭声（契约 I 节第 5 条）/ 吭声却拦提交 / 只说「有漏项」不点名
 M="$TMP/a9"; mk "$M"; printf 'CREATE TABLE audit_log (id int PRIMARY KEY);\n' >"$M/sql/audit_log.sql"; G "$M" add -A; hook "$M" "$CM"
 chk "$([ "$RC|$(has audit_log.sql)" = "0|y" ] && echo 0 || echo 1)" "配置没列 sql/audit_log.sql：提交照样成功（退出码 0），输出点名 audit_log.sql" "0|y" "$RC|$(has audit_log.sql)"
+# 9b 打死：配置有 guides 这一项、根目录的 README.md 没列，提醒却只说「输出里却认不出漏了什么」（第五期契约 A 节：init --suggest 把 guides 漏列的 README.md 报成漏列，钩子得认这个键）
+Y9="$TMP/a9g"; mk "$Y9"; node -e 'const fs=require("fs"),f=process.argv[1],c=JSON.parse(fs.readFileSync(f,"utf8"));c.guides=[];fs.writeFileSync(f,JSON.stringify(c))' "$Y9/docs/readable-src/config.json"; printf '# 读我\n\n先装依赖。\n' >"$Y9/README.md"; nd build --root "$Y9" >/dev/null 2>&1; G "$Y9" add -A; hook "$Y9" "$CM"
+chk "$([ "$RC|$(has guides)|$(has README.md)|$(has 认不出漏了什么)" = "0|y|y|n" ] && echo 0 || echo 1)" "配置有 guides: []、根目录的 README.md 没列：提交照样成功（退出码 0），提醒点名 guides 漏了 README.md，不出「输出里却认不出漏了什么」" "0|y|y|n" "$RC|$(has guides)|$(has README.md)|$(has 认不出漏了什么)"
 # 10 打死：没有漏项也多说话（提醒太吵，人就不看了）。对照基线 = 同一提交里只多一个无关文件、页面现行的输出；漏项那条的输出里多出的部分才是新提醒，这里要求没有
 N="$TMP/a10"; mk "$N"; echo x >"$N/n.txt"; G "$N" add n.txt; hook "$N" "$CM"; NOISE=$(printf '%s' "$OUT" | grep -cE '漏|suggest|配置跟' || true)
 chk "$([ "$RC|$NOISE|${#OUT}" = "0|0|0" ] && echo 0 || echo 1)" "配置跟得上项目、页面现行：退出码 0、输出为空（这一段不多说一个字）" "0|0|0" "$RC|$NOISE|${#OUT}"

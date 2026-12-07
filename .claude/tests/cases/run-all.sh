@@ -198,10 +198,10 @@ fi
 #   都只需 node + git；无 node 时它们自身是 exit 1 而不是 SKIPPED，所以守卫放在这里。
 #   test-hook-form.sh 跟在注册面后面：锁 settings.json 的 exec form 与 string form 互转往返无损
 #   （只在显式 --hook-form string 时走到，所以是 medium）；归档方向那套红锁跟着 progress-archive，
-#   人读文档算法设计的取事实与页面两套跟着 arch-pages，测试设计的取事实与页面两套再跟在它们后面。
+#   人读文档算法设计的取事实与页面两套跟着 arch-pages，测试设计的取事实与页面两套再跟在它们后面，业务入门与上手指南的两套跟在最后。
 HOOKS_NOTE=""
 if command -v node >/dev/null 2>&1; then
-    for s in test-hooks-floor.sh test-hooks-node.sh test-hooks-settings.sh test-hook-form.sh test-tier.sh test-tier-hardening.sh test-distribution.sh test-skills-lint-wording.sh test-progress-archive.sh test-progress-archive-direction.sh test-plan-archive.sh test-readable-sql-ddl.sh test-readable-db-pages.sh test-readable-code-scan.sh test-readable-notes.sh test-readable-check.sh test-readable-commit-hook.sh test-readable-md-blocks.sh test-readable-spec-pages.sh test-readable-spec-guard.sh test-readable-spec-figures.sh test-readable-code-imports.sh test-readable-code-routes.sh test-readable-arch-modules.sh test-readable-arch-pages.sh test-readable-design-facts.sh test-readable-design-pages.sh test-readable-test-facts.sh test-readable-test-pages.sh; do
+    for s in test-hooks-floor.sh test-hooks-node.sh test-hooks-settings.sh test-hook-form.sh test-tier.sh test-tier-hardening.sh test-distribution.sh test-skills-lint-wording.sh test-progress-archive.sh test-progress-archive-direction.sh test-plan-archive.sh test-readable-sql-ddl.sh test-readable-db-pages.sh test-readable-code-scan.sh test-readable-notes.sh test-readable-check.sh test-readable-commit-hook.sh test-readable-md-blocks.sh test-readable-spec-pages.sh test-readable-spec-guard.sh test-readable-spec-figures.sh test-readable-code-imports.sh test-readable-code-routes.sh test-readable-arch-modules.sh test-readable-arch-pages.sh test-readable-design-facts.sh test-readable-design-pages.sh test-readable-test-facts.sh test-readable-test-pages.sh test-readable-biz-guide-facts.sh test-readable-biz-guide-pages.sh; do
         run_test "$TESTS_DIR/$s" || mark_static_fail "$s"
     done
 else

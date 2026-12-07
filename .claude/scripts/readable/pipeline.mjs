@@ -11,9 +11,12 @@ import { extract as extractSpec, extractDocs } from './sources/md-blocks.mjs';
 import { extract as extractImports } from './sources/code-imports.mjs';
 import { extract as extractDesign } from './sources/design-docs.mjs';
 import { extract as extractTests } from './sources/tests-scan.mjs';
+import { extractBiz, extractGuide } from './sources/biz-guide.mjs';
 import { globRe } from './arch-map.mjs';
 import { addRoutes } from './sources/code-routes.mjs';
 import { loadConfig, loadMap, bindNotes } from './notes.mjs';
+import { readRuns } from './guide-runs.mjs';
+import { guideVersion } from './notes-biz-guide.mjs';
 import { link } from './links.mjs';
 import { buildArch } from './links-arch.mjs';
 import { renderDb } from './render/db.mjs';
@@ -23,6 +26,8 @@ import { renderSpec } from './render/spec.mjs';
 import { renderArchDocs } from './render/arch-docs.mjs';
 import { renderDesign } from './render/design.mjs';
 import { renderTest } from './render/test.mjs';
+import { renderBiz } from './render/biz.mjs';
+import { renderGuide } from './render/guide.mjs';
 
 // 扫谁写谁读的文件（契约 F 节）：codeRoots 下的 .py 与 JS 一族，去掉 ignore 命中的；几个 codeRoots 重叠的只扫一次。
 export const codeFiles = (root, cfg) => [...new Set(cfg.codeRoots.flatMap((d) => walk(root, cfg.ignore, d)).filter(isCodeFile))].sort(cmp);
@@ -36,6 +41,11 @@ export const codeFiles = (root, cfg) => [...new Set(cfg.codeRoots.flatMap((d) =>
 export function collect(root, cfg, skipped) {
   const spec = extractSpec(cfg, root), archDocs = extractDocs(cfg, root);
   const ign = cfg.ignore.map(globRe), design = extractDesign(root, (rel) => ign.some((r) => r.test('docs/') || r.test('docs/design/') || r.test(rel)));
+  // 业务入门与上手指南（第五期契约 docs/readable-spec/phase5-biz-guide-contract.md A、B 节，2026-12-07 Task 5.4）再跟着同样切、同样自检：
+  // 口径库 domain/ 的位置是框架定的，ignore 的判法同上一行；上手指南要配置里有 guides 这一项才有，人记的「照着跑过没有」（runs.json，归 notes 读）
+  // 只在这时读，导读版本要等绑完说明才补得上。两样各自没有时是 null。
+  const biz = extractBiz(root, spec, (rel) => ign.some((r) => r.test('domain/') || r.test(rel))), g = extractGuide(cfg, root);
+  const guide = g && { docs: g.docs, noteVersion: null, ...readRuns(root), codeRoots: g.codeRoots, buildFiles: g.buildFiles };
   const ddl = extractDdl(cfg, root, skipped);
   const map = loadMap(root, ddl.tables.map((t) => t.name));
   const scan = extractCode(cfg, root, codeFiles(root, cfg), [...ddl.tables, ...ddl.views].map((x) => x.name));
@@ -55,8 +65,10 @@ export function collect(root, cfg, skipped) {
   // 没有就按目录分；需求编号只认上面需求规格里带 req: 锚点的块，规则有没有测试取自上面设计详述的事实、不另扫。一个测试文件都没有时是 null。
   const tests = extractTests(root, { map: map.tests, spec, designDocs: design.designDocs });
   const facts = { ...ddl, groups: linked.groups, usage: linked.usage, dynamic: linked.dynamic, ambiguous, codeTables: linked.codeTables, unscanned, mapProblems: map.problems, spec, archDocs, code, arch,
-    designDocs: design.designDocs, designOrphanTags: design.designOrphanTags, tests };
-  return { ...facts, ...bindNotes(root, facts) };
+    designDocs: design.designDocs, designOrphanTags: design.designOrphanTags, tests, biz, guide };
+  const out = { ...facts, ...bindNotes(root, facts) };
+  if (guide) guide.noteVersion = guideVersion(out.notes); // 导读的切片不含版本，先绑后补不动指纹
+  return out;
 }
 export const loadFacts = (o) => collect(o.root, loadConfig(o.root), {});
 
@@ -71,6 +83,8 @@ export const loadFacts = (o) => collect(o.root, loadConfig(o.root), {});
 // 没有的一页不多、模块页与首页不变。
 // 有测试文件的（第五期测试契约 D 节，2026-12-07 Task 5.3）再出 test/ 下的页面，首页清单里排在算法设计后面、需求规格前面；
 // 需求编号链到需求规格章页上那一块，哪一块在哪一章取自需求规格那一份交回的 perPage（经 specPages 传下去）。没有测试文件的一页不多、首页不变。
+// 有业务入门、上手指南的（第五期契约 docs/readable-spec/phase5-biz-guide-contract.md D 节，2026-12-07 Task 5.4）再出 biz/、guide/ 下的页面，
+// 首页清单里这两份排最前（REQ-DOC-010「读者先读它」）；规则与例外链回需求规格那一章的地址取需求规格那一份交回的 places。各自为 null 时一页不多、首页不变。
 export function pages(root, cfg, facts) {
   const page = { ...cfg, title: typeof cfg.title === 'string' && cfg.title ? cfg.title : basename(resolve(root)) };
   const at = process.env.READABLE_FAIL_AT, hasArch = facts.arch.modules.length > 0; // 架构的注入点（第三期契约 E 节）没有可下手的页时不许悄悄什么都不做
@@ -81,8 +95,9 @@ export function pages(root, cfg, facts) {
   const arch = hasArch ? renderArch(facts, { title: page.title, docs: archDocs.map((d) => d.row), designOf: design?.ofModule ?? null }) : null;
   const db = renderDb(facts, page, arch ? { moduleOf: arch.moduleOf } : {}), spec = facts.spec ? renderSpec(facts.spec, { title: db.title }) : null;
   const test = renderTest(facts, { title: page.title, specPages: spec ? spec.stats.perPage : [] }); // 没有测试文件时是 null；两个注入点没有可下手的地方也在里面报错
-  const docs = [db.entry, ...(arch ? [arch.entry] : []), ...(design ? [design.entry] : []), ...(test ? [test.entry] : []), ...(spec ? [spec.entry] : [])];
-  return { db, spec, arch, archDocs, design, test, files: [renderHome(db.title, docs), ...db.files, ...(arch ? arch.files : []), ...archDocs.flatMap((d) => d.files),
+  const biz = renderBiz(facts, { title: page.title, places: spec ? spec.places : null }), guide = renderGuide(facts, { title: page.title }); // 各自为 null；guide-run-flip 没有可下手的地方也在里面报错
+  const docs = [...(biz ? [biz.entry] : []), ...(guide ? [guide.entry] : []), db.entry, ...(arch ? [arch.entry] : []), ...(design ? [design.entry] : []), ...(test ? [test.entry] : []), ...(spec ? [spec.entry] : [])];
+  return { db, spec, arch, archDocs, design, test, biz, guide, files: [renderHome(db.title, docs), ...(biz ? biz.files : []), ...(guide ? guide.files : []), ...db.files, ...(arch ? arch.files : []), ...archDocs.flatMap((d) => d.files),
     ...(design ? design.files : []), ...(test ? test.files : []), ...(spec ? spec.files : [])] };
 }
 
@@ -105,5 +120,10 @@ export function tallies(cfg, facts) {
     + `、读得出的用例 ${t.files.reduce((s, x) => s + (x.cases?.length ?? 0), 0)} 条、读不出用例的文件 ${n((x) => x.cases === null)} 个`
     + `；标了规则的文件 ${n((x) => x.rules.length)} 个、提到需求编号的文件 ${n((x) => x.reqs.length)} 个`
     + `；没归到哪一层的 ${t.unlayered.length} 个、分层对不上的 ${t.problems.length} 条` : null;
-  return { tally, archTally, testTally };
+  // 业务入门与上手指南（第五期契约 B 节，Task 5.4）各一行，各自为 null 时不出：没有的项目报数与之前逐字相同。跑过的步骤算有用得上的记录的，通过与没通过都算。
+  const b = facts.biz, gd = facts.guide, blocks = (docs) => docs.reduce((s, d) => s + d.blocks.length, 0), ran = gd ? gd.runs.filter((r) => r.latest).length : 0;
+  const bizTally = b ? `业务入门：规则与例外 ${b.rules ? b.rules.blocks.length : 0} 块（${b.rules ? '取自需求规格' : facts.spec ? '需求规格里没有这一章' : '没配需求规格'}）`
+    + `；口径库 ${b.domainDocs.length} 份、共 ${blocks(b.domainDocs)} 块` : null;
+  const guideTally = gd ? `上手指南：现成的上手文档 ${gd.docs.length} 份、共 ${blocks(gd.docs)} 块；照着跑过的 ${ran} 步（四步里）、没跑过的 ${gd.runs.length - ran} 步、记录对不上的 ${gd.problems.length} 条` : null;
+  return { tally, archTally, testTally, bizTally, guideTally };
 }

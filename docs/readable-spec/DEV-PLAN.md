@@ -250,10 +250,10 @@
   - Business Context：接手团队里 3 个测试；下游实数——后端测试文件 279 个、前端 211 个，提到规则编号的 84 个
   - 依赖类型：功能前置＝Task 5.1（测试标签的认法）
   - 证据产生者：HIGH 档
-- **Task 5.4：业务入门与上手指南（REQ-DOC-010、REQ-DOC-009）** — 口径库与原有上手文档逐块换排，各加一段导读说明（`doc:biz`、`doc:guide`），上手指南带一张「照着跑过没有」的核对单；按 `phase5-biz-guide-contract.md`
+- **Task 5.4：业务入门与上手指南（REQ-DOC-010、REQ-DOC-009）** ✅（2026-12-07，一轮完整审查无 HIGH；残留 #154，打 * 的紧接一单修） — 口径库与原有上手文档逐块换排，各加一段导读说明（`doc:biz`、`doc:guide`），上手指南带一张「照着跑过没有」的核对单；按 `phase5-biz-guide-contract.md`
   - Business Context：用户 2026-11-22「他们必须懂业务知识」「对，要讲业务」；conflation 没有 README
   - 依赖类型：无前置
-  - 证据产生者：MEDIUM 档
+  - 证据产生者：HIGH 档（估计超 300 行；分取事实、页面与核对两单，implementer 各一、tester 写契约测试、reviewer 全三 Stage；Decisions 2026-12-07）
 - **Task 5.5：需求关联（REQ-DOC-005 的后一半）** — `map.json` 里需求到模块的提议与确认两态，页面上带档位，需求块指纹变了标「待复核」，连不上写「未关联」；按 `phase5-links-contract.md`
   - Business Context：用户「还要关联」；关联错了比没有更糟，每条要说得出依据（架构稿 ADR-4）
   - 依赖类型：无前置

@@ -34,10 +34,10 @@ C4Context
 
 | 模块 id | 职责（一句话） | 对外契约 | dependsOn | 禁依赖 | 变化原因（SRP 检验） | riskTier | 设计详述 |
 |---|---|---|---|---|---|---|---|
-| sources | 把一种来源读成实体，每种来源一个取事实器：Markdown 切块、建表定义、代码扫描、测试扫描 | `extract(配置) → 实体` | model | links、notes、render、check | 来源的写法变了、要支持新语言或新格式 | high | 无 |
+| sources | 把一种来源读成实体，每种来源一个取事实器：Markdown 切块、建表定义、代码扫描、测试扫描、设计详述、业务入门与上手指南的现成文档 | `extract(配置) → 实体` | model | links、notes、render、check | 来源的写法变了、要支持新语言或新格式 | high | 无 |
 | model | 文档模型：实体、关联、指纹、锚点的定义与归一 | 数据形状 | — | 其余全部 | 文档要多讲一类东西 | high | 无 |
 | links | 把实体连成关联图，每条边带出处档位 | `link(实体, 项目判断) → 关联图` | model | render、check | 关联的推法变了 | high | 无 |
-| notes | 读项目配置与项目判断；说明的唯一写入者：给说明盖指纹，判现行、待更新、孤儿 | `bind(模型) → 带说明的模型 + 待办清单`；`put / confirm / drop` | model | sources、render | 说明的存法或绑定规则变了 | high | 无 |
+| notes | 读项目配置、项目判断与人记的跑过记录；说明的唯一写入者：给说明盖指纹，判现行、待更新、孤儿 | `bind(模型) → 带说明的模型 + 待办清单`；`put / confirm / drop` | model | sources、render | 说明的存法或绑定规则变了 | high | 无 |
 | render | 把带说明的模型出成页面 | `render(模型) → 临时目录` | model | sources、notes 的内部 | 版式与切分方式变了 | medium | 无 |
 | check | 重新取事实，再从产出的页面里反读内容，两边比对出不一致清单 | `check(根) → 不一致清单` | sources、model、notes | render 的任何中间结果 | 「一致」的定义变了 | high | 无 |
 | cli | 一个入口串起各段 | `init` / `build` / `check` / `pending` / `note put` / `note confirm` | 全部 | — | 用法变了 | low | 无 |
@@ -53,7 +53,7 @@ C4Container
   Container(notes, "notes", "node", "侧车读写与过期判定")
   Container(render, "render", "node", "页面")
   Container(check, "check", "node", "一致性核对")
-  ContainerDb(sidecar, "docs/readable-src/", "JSON + Markdown", "配置、项目判断、说明，归 notes")
+  ContainerDb(sidecar, "docs/readable-src/", "JSON + Markdown", "配置、项目判断、跑过记录、说明，归 notes")
   ContainerDb(out, "docs/readable/", "HTML", "生成物，归 render")
   Rel(cli, sources, "调用")
   Rel(cli, links, "调用")
@@ -65,7 +65,7 @@ C4Container
   Rel(notes, model, "读")
   Rel(render, model, "读")
   Rel(check, model, "读")
-  Rel(notes, sidecar, "读配置与项目判断，说明只有它写")
+  Rel(notes, sidecar, "读配置、项目判断与跑过记录，说明只有它写")
   Rel(render, out, "唯一写入者")
 ```
 
@@ -73,7 +73,7 @@ C4Container
 
 - **分层**（外 → 内，依赖只许向内）：cli → sources / links / notes / render / check → model
 - **禁边**：render ✗→ sources（页面只认模型）；check ✗→ render 的中间结果（核对器自己重新取事实、自己从页面反读，否则渲染器吞了字它看不见）；sources ✗→ notes（事实不许掺 AI 的话）；任何模块 ✗→ 写来源文件
-- **数据所有权**：`docs/readable/` 只有 render 写，先写临时目录、核对通过再整目录替换；`docs/readable-src/notes/` 只有 notes 写——说明的正文由 AI 交给 `note put`，指纹由命令按当前来源盖上，AI 碰不到指纹；同目录下的 `config.json` 与 `map.json` 是人和 AI 直接编辑的配置，生成器只读、只校验；来源文件生成器永不写
+- **数据所有权**：`docs/readable/` 只有 render 写，先写临时目录、核对通过再整目录替换；`docs/readable-src/notes/` 只有 notes 写——说明的正文由 AI 交给 `note put`，指纹由命令按当前来源盖上，AI 碰不到指纹；同目录下的 `config.json` 与 `map.json` 是人和 AI 直接编辑的配置，`runs.json` 是人记的「照着跑过没有」（AI 不凭自己跑过就记，人说跑过的照人的原话代为落笔），三份生成器都只读、只校验；来源文件生成器永不写
 
 ## 4. 一致性约定
 
@@ -241,22 +241,31 @@ conflation 的 schema.sql 有 77 条 CREATE、117 条 ADD COLUMN，另有 17 个
 .claude/scripts/readable-docs.mjs      入口
 .claude/scripts/readable/pipeline.mjs  属 cli：入口串起各段的那一截（取事实、出页面、报事实的数）
 .claude/scripts/readable/model.mjs
-.claude/scripts/readable/sources/      md-blocks / sql-ddl / code-scan / tests-scan
+.claude/scripts/readable/sources/      md-blocks / sql-ddl / code-scan / tests-scan / design-docs / biz-guide
 .claude/scripts/readable/links.mjs
 .claude/scripts/readable/notes.mjs
 .claude/scripts/readable/notes-test.mjs  属 notes：测试设计的导读 doc:test（绑定的来源切片、pending 给的上下文），map.json 里 testLayers 的读与校验经它转给 notes.mjs
 .claude/scripts/readable/test-map.mjs  map.json 的 testLayers：逐条校验、把测试文件归到层（判法同 arch-map.mjs 那一份；取事实的 tests-scan 与 notes 都引它）
+.claude/scripts/readable/notes-biz-guide.mjs  属 notes：业务入门与上手指南的导读 doc:biz、doc:guide（绑定的来源切片、pending 给的上下文、导读版本）
+.claude/scripts/readable/guide-runs.mjs  属 notes：读 docs/readable-src/runs.json、逐条校验，四步各取最新一条（同 map.json，生成器只读）
 .claude/scripts/readable/render/       每类文档一个文件，加共用版式
 .claude/scripts/readable/render/test.mjs  属 render：测试设计首页（报数、导读、分层一览、需求与规则由哪些测试守着）
 .claude/scripts/readable/render/test-layer.mjs  属 render：测试设计每层一页（每个文件的用例、标的规则、提到的需求）
+.claude/scripts/readable/render/design.mjs、design-rules.mjs  属 render：算法设计首页、每份设计详述换排的页与它的规则表
+.claude/scripts/readable/render/biz.mjs  属 render：业务入门首页（导读、规则与例外、口径库入口）与口径库各份的逐块页
+.claude/scripts/readable/render/guide.mjs  属 render：上手指南首页（导读与导读版本、「照着跑过没有」核对单、现成的上手文档入口）与各份的逐块页
+.claude/scripts/readable/render/biz-guide-kit.mjs  属 render：上面两份共用的逐块页、导读区与隐去的记账
 .claude/scripts/readable/check.mjs
 .claude/scripts/readable/check-test.mjs  属 check：测试设计各页按读回标记读回来，与事实逐行比
+.claude/scripts/readable/check-design.mjs  属 check：算法设计各页读回来，与事实逐项比
+.claude/scripts/readable/check-biz-guide.mjs  属 check：业务入门与上手指南各页读回来，与事实逐项比（核对单四行比显示的字）
 .claude/skills/readable-docs/          什么时候跑、待办怎么补、说明怎么写
 
 装了框架的项目里
 docs/readable/                         生成的页面（入库，不手改）
-docs/readable-src/config.json          来源在哪：建表文件按执行顺序、代码根、测试规则、Spec 路径、忽略项
+docs/readable-src/config.json          来源在哪：建表文件按执行顺序、代码根、测试规则、Spec 路径、上手文档、忽略项
 docs/readable-src/map.json             项目判断：细分模块表、表的分组、动态表名的归属、需求关联、测试的分层 testLayers（提议 / 已确认）
+docs/readable-src/runs.json            照着跑过没有：上手指南的四步谁哪天跑过、结果如何（只由人记）
 docs/readable-src/notes/               AI 写的说明，一页一个文件
 ```
 

@@ -10,6 +10,7 @@ import { globRe } from './arch-map.mjs'; // ignore 与模块的 paths 同一套�
 // 后三条是测试文件与代码放在一起的写法（第三期契约 A 节）：不排掉，模块图上全是测试库。已有的配置不替人改。
 const DEFAULT_IGNORE = ['**/tests/**', '**/node_modules/**', '**/*.test.*', '**/*.spec.*', '**/__tests__/**'];
 const ARCH_DOC_FILE = 'Architecture-Design.md'; // init 在根目录有它时填进 archDocs
+const GUIDE_FILES = ['README.md', 'CONTRIBUTING.md']; // init 在根目录有它们时依次填进 guides，没有就写空数组（第五期契约 A 节）
 const CODE_EXT = /\.(py|ts|tsx)$/;
 // 契约 A 节：ddl 依次找这三类，同一目录按文件名排序；三类都收、按这个先后排、去重——
 // 只取先找到的一类会漏掉排在后面的迁移文件，漏表是这一层最贵的错；多收的在配置里一眼看得见、可删。
@@ -64,7 +65,8 @@ export function cmdInit(o) {
   const ddl = findDdl(files);
   const spec = existsSync(join(o.root, 'Product-Spec.md')) ? 'Product-Spec.md' : null;
   const archDocs = existsSync(join(o.root, ARCH_DOC_FILE)) ? [ARCH_DOC_FILE] : [];
-  const cfg = { version: 1, title: basename(resolve(o.root)), spec, ddl, codeRoots: topCodeDirs(files), ignore: DEFAULT_IGNORE, archDocs };
+  const guides = GUIDE_FILES.filter((f) => existsSync(join(o.root, f)));
+  const cfg = { version: 1, title: basename(resolve(o.root)), spec, ddl, codeRoots: topCodeDirs(files), ignore: DEFAULT_IGNORE, archDocs, guides };
   const notes = [];
   if (!ddl.length) notes.push(`ddl 没找到建表定义文件（依次找过 ${DDL_PATTERNS.map(([g]) => g).join('、')}），写成空数组，请手填`);
   if (!spec) notes.push('根目录没有 Product-Spec.md，spec 写成 null');
@@ -98,7 +100,10 @@ export function suggest(root) {
   const codeRoots = [...codeCounts(files)].filter(([d, n]) => n >= MIN_CODE_FILES && !covered(d)).map(([d]) => d).sort(cmp);
   const spec = cfg.spec == null && files.includes(SPEC_FILE) ? SPEC_FILE : null;
   const archDocs = files.includes(ARCH_DOC_FILE) && !cfg.archDocs.map(norm).includes(ARCH_DOC_FILE) ? [ARCH_DOC_FILE] : [];
-  return { ok: !ddl.length && !codeRoots.length && !spec && !archDocs.length, missing: { ddl, codeRoots, spec, archDocs } };
+  // guides（第五期契约 A 节）只在配置里有这一项时才查：没有这一项是没开上手指南这一份，不算漏列（老项目要出，照技能加上这一项）。
+  const guideList = cfg.guides === null ? null : cfg.guides.map(norm);
+  const guides = guideList === null ? [] : GUIDE_FILES.filter((f) => files.includes(f) && !guideList.includes(f));
+  return { ok: !ddl.length && !codeRoots.length && !spec && !archDocs.length && !guides.length, missing: { ddl, codeRoots, spec, archDocs, guides } };
 }
 
 // 人读输出一样一行，每行写清漏的是哪个文件、哪个目录、该填进配置的哪一项；退出码 0 没有差别、1 有差别。
@@ -109,7 +114,8 @@ export function cmdSuggest(o) {
   else {
     if (m.ddl.length) console.log(`ddl 漏了 ${m.ddl.length} 个建表定义文件：${m.ddl.join('、')}（按执行顺序填进 ${CONFIG} 的 ddl；不该算的写进 ignore）`);
     if (m.codeRoots.length) console.log(`codeRoots 漏了 ${m.codeRoots.length} 个顶层目录：${m.codeRoots.join('、')}（里面有 ${MIN_CODE_FILES} 个以上代码文件、没有代码根；填进 ${CONFIG} 的 codeRoots，不该算的写进 ignore）`);
-    const docs = [m.spec ? `spec 是 null，根目录却有 ${m.spec}（填进 spec）` : null, ...m.archDocs.map((f) => `archDocs 里没有根目录的 ${f}（填进 archDocs）`)].filter(Boolean);
+    const docs = [m.spec ? `spec 是 null，根目录却有 ${m.spec}（填进 spec）` : null, ...m.archDocs.map((f) => `archDocs 里没有根目录的 ${f}（填进 archDocs）`),
+      ...m.guides.map((f) => `guides 里没有根目录的 ${f}（填进 guides）`)].filter(Boolean);
     if (docs.length) console.log(`${docs.join('；')}（都在 ${CONFIG}）`);
   }
   process.exitCode = r.ok ? 0 : 1;

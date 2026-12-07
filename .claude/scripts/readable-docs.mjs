@@ -4,7 +4,7 @@
 // （需求 REQ-DOC-001；契约 docs/readable-spec/phase1-db-contract.md；2026-11-22 Task 1.1 先做 init 与 build --facts-json）。
 // 用法：node .claude/scripts/readable-docs.mjs <子命令> [--root <目录>] [--json]
 //   init                 起草 docs/readable-src/config.json；已存在则一个字节不动、报「配置已存在」
-//   init --suggest       只读：照现在的项目重做一遍起草、与配置比，报漏列的建表定义、代码目录、需求规格与架构文档（契约 I 节第 5 条）；
+//   init --suggest       只读：照现在的项目重做一遍起草、与配置比，报漏列的建表定义、代码目录、需求规格、架构文档与上手文档（契约 I 节第 5 条；上手文档只在配置里有 guides 这一项时报）；
 //                        退出码 0 没有漏项、1 有漏项，配置不在退出码 2
 //   build --facts-json   只取事实、不出页面：文档模型（一份 JSON）打到标准输出，提示走标准错误
 //   build                出页面到 docs/readable/（2026-11-23 Task 1.2 先出数据库设计，Task 2.2 加需求规格）：先写同级临时目录，写完核对再整目录换上
@@ -32,6 +32,8 @@
 // 落盘前的自检拦下（在 render/spec.mjs，经 render/arch-docs.mjs 交进去；没有这些页面时在 readable/pipeline.mjs 的 pages 报错）。都是退出码 3。
 // 测试设计（第五期 Task 5.3）另有两个，都在 render/test.mjs、由落盘前的自检（readable/check-test.mjs）拦下、原有页面不动：READABLE_FAIL_AT=test-layer-drop
 // 测试设计首页的分层一览少出第一层那一行；test-req-flip 需求表里第一条有测试的需求写成「没有测试提到它」。没有测试设计这一份时设了直接报错。都是退出码 3。
+// 业务入门（第五期 Task 5.4）另有一个：READABLE_FAIL_AT=biz-doc-cut 口径库（domain/）第一份切出来的第一块带字的少一个字，还原自检拦下、原有页面不动
+// （在 readable/sources/biz-guide.mjs 交给 sources/md-blocks.mjs）；没有口径库时设了直接报错。也是退出码 3。
 // 配置与项目判断的读取与校验在 notes.mjs（架构稿把 docs/readable-src/ 的读写归 notes，2026-11-23 Task 1.3 从这里搬过去）；
 // init 起草配置与走文件的 walk 在 readable/init.mjs（第三期 Task 3.4 搬过去，给架构这一份腾地方）。
 // 取事实（codeFiles、collect、loadFacts）、出页面（pages）与 build 末尾报事实的几行在 readable/pipeline.mjs
@@ -99,7 +101,7 @@ function cmdCheck(o) {
 function cmdBuild(o) {
   const cfg = loadConfig(o.root), skipped = {};
   const facts = collect(o.root, cfg, skipped);
-  const { tally, archTally, testTally } = tallies(cfg, facts);
+  const { tally, archTally, testTally, bizTally, guideTally } = tallies(cfg, facts);
   const sk = Object.entries(skipped).sort((a, b) => cmp(a[0], b[0]));
   if (o.factsJson) {
     // 不用 process.exit：大块输出写进管道时提前退出会截断，只设退出码让事件循环自己排空。
@@ -107,10 +109,11 @@ function cmdBuild(o) {
     console.error(`readable-docs: ${tally}`);
     if (archTally) console.error(`readable-docs: ${archTally}`);
     if (testTally) console.error(`readable-docs: ${testTally}`);
+    for (const x of [bizTally, guideTally]) if (x) console.error(`readable-docs: ${x}`); // 业务入门、上手指南（第五期契约 B 节），各自为 null 时不出
     if (sk.length) console.error(`readable-docs: 略过的非结构语句：${sk.map(([k, n]) => `${k} ${n}`).join('、')}`);
     return;
   }
-  const { db, spec, arch, archDocs, design, test, files } = pages(o.root, cfg, facts);
+  const { db, spec, arch, archDocs, design, test, biz, guide, files } = pages(o.root, cfg, facts);
   // 落盘前对临时目录跑核对第 2 项（契约 H 节），不过就不换上，CheckFailed 往上抛成退出码 3。
   publish(o.root, files, (tmp) => selfCheck(tmp, facts));
   const bytes = files.reduce((s, f) => s + Buffer.byteLength(f.html), 0);
@@ -127,6 +130,12 @@ function cmdBuild(o) {
   // 测试设计（第五期测试契约 B、D 节）：有测试文件才多这两行，排在算法设计后面——报事实的那一行同 --facts-json，页面的几页、隐去几处另起一行。
   if (testTally) console.log(`  ${testTally}`);
   if (test) console.log(`  测试设计的页面：${test.stats.pages} 页（首页、层页 ${test.stats.layers} 页）；隐去 ${test.stats.hidden} 处`);
+  // 业务入门、上手指南（第五期契约 B、D 节）：报事实的一行同 --facts-json，接在测试设计后面，页面的几页、隐去几处各另起一行；
+  // 各自为 null 时都不出，没有的项目报数与之前逐字相同。
+  for (const [t, p, name, what] of [[bizTally, biz, '业务入门', '口径库'], [guideTally, guide, '上手指南', '上手文档']]) {
+    if (t) console.log(`  ${t}`);
+    if (p) console.log(`  ${name}的页面：${p.stats.pages} 页（首页与${what}逐块页 ${p.stats.docs} 份）；隐去 ${p.stats.hidden} 处`);
+  }
   if (spec) {
     const k = {};
     for (const b of facts.spec.blocks) k[b.kind] = (k[b.kind] || 0) + 1;
@@ -178,9 +187,10 @@ function cmdPending(o) {
     staleLines(t.stale);
   }
   // 架构的（第三期契约 C 节）接在数据库设计的各项后面、孤儿前面；没有模块的项目一行都不多。
-  // 测试设计的导读 doc:test（第五期测试契约 C 节）再接在架构的后面；没有测试文件的项目一行都不多。
+  // 测试设计的导读 doc:test（第五期测试契约 C 节）再接在架构的后面；没有测试文件的项目一行都不多。业务入门与上手指南的导读
+  // doc:biz、doc:guide（第五期契约 C 节）再接在 doc:test 后面，同样没有那一份的一行都不多。
   if (s.modules || s.archDoc) console.log(`架构要补的：模块 ${s.modules} 个（缺说明 ${s.missingModules} 个）、doc:arch ${s.archDoc ? '要补' : '不用补'}`);
-  for (const g of [...r.groups, ...(r.doc ? [r.doc] : []), ...r.modules, ...(r.archDoc ? [r.archDoc] : []), ...(r.testDoc ? [r.testDoc] : [])]) {
+  for (const g of [...r.groups, ...(r.doc ? [r.doc] : []), ...r.modules, ...(r.archDoc ? [r.archDoc] : []), ...(r.testDoc ? [r.testDoc] : []), ...(r.bizDoc ? [r.bizDoc] : []), ...(r.guideDoc ? [r.guideDoc] : [])]) {
     console.log(`${g.anchor}${g.missing ? '  缺说明' : ''}`);
     if (g.stale) staleLines([g.stale]);
   }
