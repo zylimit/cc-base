@@ -22,6 +22,9 @@
 // 有业务入门、上手指南的各多一项（第五期契约 docs/readable-spec/phase5-biz-guide-contract.md E 节，check-biz-guide.mjs）：口径库与上手文档各份零丢失、
 // 两份首页的规则与例外、入口与核对单，kind 以 biz- / guide- 开头，build 落盘前的自检也跑；注入点 biz-rule-drop、guide-run-flip 在 render/biz.mjs、render/guide.mjs，
 // 由这一项拦下——biz-rule-drop 让业务入门首页的规则与例外少出一块，自检里少了这一项就没有别的拦得下（biz-doc-cut 在取事实那一侧，guide-run-flip 只碰核对单）。
+// 有需求关联的再多一项（第五期需求关联契约 docs/readable-spec/phase5-links-contract.md E 节，check-links.mjs）：需求关联那张表与各模块页「实现的需求：」那一行，
+// kind 以 link- 开头，build 落盘前的自检也跑；注入点 link-flip、link-module-drop 在 render/req-links.mjs，由这一项拦下（没有这一份、或一条有关联的都没有时设了直接报错）。
+// 关联指向不存在的东西（需求删了、模块没了）另报 link-dangling、退出码 1，只在 check 里报：build 照出页面，落盘前的自检不因它拦（架构稿 ADR-4）。
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { cmp } from './model.mjs';
@@ -33,6 +36,7 @@ import { archFacts, archProblems, archSummary, archLine } from './check-arch.mjs
 import { designFacts, designLine } from './check-design.mjs';
 import { testFacts, testLine } from './check-test.mjs';
 import { bizFacts, guideFacts, bizGuideLine } from './check-biz-guide.mjs';
+import { linkFacts, linkLine } from './check-links.mjs';
 
 export class CheckFailed extends Error {
   constructor(problems) {
@@ -118,7 +122,7 @@ function summarize(facts, rd, rendered, problems, specRead, docsRead, design, te
 // rendered：入口用出页面的函数在内存里重出的 [{path, html}]。
 export function runCheck({ dir, label, facts, rendered }) {
   const rd = reader(dir), spec = specFacts(rd, facts.spec, label), docs = archDocsFacts(rd, facts, label), design = designFacts(rd, facts, label), test = testFacts(rd, facts, label);
-  const biz = bizFacts(rd, facts, label), guide = guideFacts(rd, facts, label);
+  const biz = bizFacts(rd, facts, label), guide = guideFacts(rd, facts, label), links = linkFacts(rd, facts, label);
   const problems = dedupe([
     ...pagesCurrent(rd, rendered, label),
     ...pageFacts(rd, facts, label),
@@ -129,14 +133,17 @@ export function runCheck({ dir, label, facts, rendered }) {
     ...test.problems,
     ...biz.problems,
     ...guide.problems,
+    ...links.problems,
     ...archProblems(facts),
     ...Object.keys(facts.notes || {}).sort(cmp).filter((a) => facts.notes[a].state === 'stale')
       .map((a) => ({ kind: 'note-stale', where: a, detail: '说明的指纹对不上：写于来源的旧版本，要按现在的来源重写后 note put' })),
     ...facts.orphanNotes.map((x) => ({ kind: 'note-orphan', where: x.anchor, detail: '说明的锚点已经不存在：改挂到新锚点（note put）或删掉（note drop）' })),
     ...facts.mapProblems.map((x) => ({ kind: 'dangling', where: `docs/readable-src/map.json ${x.where}`, detail: x.problem })),
+    ...links.dangling, // 需求关联指向不存在的东西（E 节 link-dangling），只在这里报
     ...danglingLinks(rd, label),
   ]);
-  return { ok: problems.length === 0, problems, summary: summarize(facts, rd, rendered, problems, spec.read, docs.read, design.summary, test.summary, biz.summary, guide.summary) };
+  // 需求关联那一段摘要（E 节）：--json 恒有 links 键，没有这一份时为 null；人读的那一句没有这一份时一个字不多（linkLine）。
+  return { ok: problems.length === 0, problems, summary: { ...summarize(facts, rd, rendered, problems, spec.read, docs.read, design.summary, test.summary, biz.summary, guide.summary), links: links.summary } };
 }
 
 // 隐去的兜底（契约 G 节末段）：逐个字段点名去隐总会漏字段，漏了的那一处两边都没隐、第 2 项比对一致，看不出来。
@@ -146,6 +153,7 @@ export function runCheck({ dir, label, facts, rendered }) {
 // 算法设计的首页与各份的规则表，隐去在 render/design.mjs 的 view 里，没有单独的 -scrub 文件；测试设计的各页同样在 render/test.mjs 的 view 里。
 // 业务入门与上手指南的首页在 render/biz.mjs、render/guide.mjs（记账在 biz-guide-kit.mjs 的 ledger），各份的逐块页（biz/、guide/ 下的 doc-NN/）走需求规格那一份。
 const scrubFile = (rel) => (/^design\/(?:index|doc-\d+\/rules)\.html$/.test(rel) ? 'render/design.mjs 的 view' : rel.startsWith('test/') ? 'render/test.mjs 的 view'
+  : rel.startsWith('links/') ? 'render/req-links.mjs 的 view' // 需求关联那一页（第五期需求关联契约 D 节）
   : /^(?:biz|guide)\/index\.html$/.test(rel) ? `render/${rel.split('/')[0]}.mjs 与 render/biz-guide-kit.mjs 的 ledger`
   : `render/${/^spec\/|^(?:arch|design|biz|guide)\/doc-\d+\//.test(rel) ? 'spec' : rel.startsWith('arch/') ? 'arch' : 'db'}-scrub.mjs`);
 function leaks(rd, label) {
@@ -170,7 +178,7 @@ export function selfCheck(dir, facts) {
   const rd = reader(dir);
   const problems = dedupe([...pageFacts(rd, injected(facts), '新出的 '), ...specFacts(rd, facts.spec, '新出的 ').problems, ...archDocsFacts(rd, facts, '新出的 ').problems,
     ...archFacts(rd, facts, '新出的 ', noteRegions), ...designFacts(rd, facts, '新出的 ').problems, ...testFacts(rd, facts, '新出的 ').problems,
-    ...bizFacts(rd, facts, '新出的 ').problems, ...guideFacts(rd, facts, '新出的 ').problems, ...leaks(rd, '新出的 ')]);
+    ...bizFacts(rd, facts, '新出的 ').problems, ...guideFacts(rd, facts, '新出的 ').problems, ...linkFacts(rd, facts, '新出的 ').problems, ...leaks(rd, '新出的 ')]);
   if (problems.length) throw new CheckFailed(problems);
 }
 
@@ -205,6 +213,6 @@ export function summaryLine(s) {
   return `核对了 ${s.pages} 页（磁盘上 ${s.pagesOnDisk} 个文件）、表 ${s.tables} 张、列 ${s.columns} 个；说明 ${s.notes.written} 段（待更新 ${s.notes.stale}、孤儿 ${s.notes.orphans}）；`
     + `没写说明的（不算不一致）：表 ${u.tables} 张、缺含义的列 ${u.columns} 个、组 ${u.groups} 个、doc:db ${u.doc ? '没写' : '已写'}；`
     + `文档已明说、不算不一致的：未合并的动态定义 ${d.unfolded}、未解析的语句 ${d.unparsed}、表名运行时拼的 ${d.dynamic}（未归属 ${d.dynamicUnassigned}）`
-    + (s.spec ? `；需求规格 ${s.spec.blocks} 块，页面上读回 ${s.spec.read} 块` : '') + archLine(s) + docsLine(s.archDocs) + designLine(s.design) + testLine(s.test) + bizGuideLine(s.biz, s.guide);
+    + (s.spec ? `；需求规格 ${s.spec.blocks} 块，页面上读回 ${s.spec.read} 块` : '') + archLine(s) + docsLine(s.archDocs) + designLine(s.design) + testLine(s.test) + bizGuideLine(s.biz, s.guide) + linkLine(s.links);
 }
 const docsLine = (d) => (!d ? '' : `；现有架构文档 ${d.docs} 份、${d.blocks} 块，${d.shown ? `页面上读回 ${d.read} 块` : '这个项目没有架构这一份，没出页面、不比'}`);

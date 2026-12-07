@@ -241,13 +241,17 @@ conflation 的 schema.sql 有 77 条 CREATE、117 条 ADD COLUMN，另有 17 个
 .claude/scripts/readable-docs.mjs      入口
 .claude/scripts/readable/pipeline.mjs  属 cli：入口串起各段的那一截（取事实、出页面、报事实的数）
 .claude/scripts/readable/model.mjs
-.claude/scripts/readable/sources/      md-blocks / sql-ddl / code-scan / tests-scan / design-docs / biz-guide
+.claude/scripts/readable/model-spec.mjs  属 model：需求规格里一块显示出来的字、头一句、截字、章号与编号（render、links、notes、sources 共用，口径只有这一份）
+.claude/scripts/readable/sensitive.mjs  属 model：不带出去的东西——隐去的规则只有这一份，截字时不切开要隐去的字也在这里（notes、render、check 拿它隐去；links 与 notes 截需求的标签、对不上的说明时拿它找截口）
+.claude/scripts/readable/sources/      md-blocks / sql-ddl / code-scan / tests-scan / design-docs / biz-guide / git-files（git 认的文件，测试设计与上手指南共用）
 .claude/scripts/readable/links.mjs
+.claude/scripts/readable/links-req.mjs  属 links：需求关联——map.json 的 reqLinks 逐条校验，连成需求 → 实现它的模块、数据存哪、怎么验，每条带档位（人已确认 / AI 提议 / 待复核 / 未关联）
 .claude/scripts/readable/notes.mjs
 .claude/scripts/readable/notes-test.mjs  属 notes：测试设计的导读 doc:test（绑定的来源切片、pending 给的上下文），map.json 里 testLayers 的读与校验经它转给 notes.mjs
 .claude/scripts/readable/test-map.mjs  map.json 的 testLayers：逐条校验、把测试文件归到层（判法同 arch-map.mjs 那一份；取事实的 tests-scan 与 notes 都引它）
 .claude/scripts/readable/notes-biz-guide.mjs  属 notes：业务入门与上手指南的导读 doc:biz、doc:guide（绑定的来源切片、pending 给的上下文、导读版本）
 .claude/scripts/readable/guide-runs.mjs  属 notes：读 docs/readable-src/runs.json、逐条校验，四步各取最新一条（同 map.json，生成器只读）
+.claude/scripts/readable/notes-links.mjs  属 notes：需求关联在 pending 里的那一项（未关联、待复核的条目，与全部模块的头一句）
 .claude/scripts/readable/render/       每类文档一个文件，加共用版式
 .claude/scripts/readable/render/test.mjs  属 render：测试设计首页（报数、导读、分层一览、需求与规则由哪些测试守着）
 .claude/scripts/readable/render/test-layer.mjs  属 render：测试设计每层一页（每个文件的用例、标的规则、提到的需求）
@@ -255,10 +259,12 @@ conflation 的 schema.sql 有 77 条 CREATE、117 条 ADD COLUMN，另有 17 个
 .claude/scripts/readable/render/biz.mjs  属 render：业务入门首页（导读、规则与例外、口径库入口）与口径库各份的逐块页
 .claude/scripts/readable/render/guide.mjs  属 render：上手指南首页（导读与导读版本、「照着跑过没有」核对单、现成的上手文档入口）与各份的逐块页
 .claude/scripts/readable/render/biz-guide-kit.mjs  属 render：上面两份共用的逐块页、导读区与隐去的记账
+.claude/scripts/readable/render/req-links.mjs  属 render：需求关联那一页（一条需求一行：谁实现它、档位、依据、数据存哪、怎么验）与模块页「实现的需求：」那一行
 .claude/scripts/readable/check.mjs
 .claude/scripts/readable/check-test.mjs  属 check：测试设计各页按读回标记读回来，与事实逐行比
 .claude/scripts/readable/check-design.mjs  属 check：算法设计各页读回来，与事实逐项比
 .claude/scripts/readable/check-biz-guide.mjs  属 check：业务入门与上手指南各页读回来，与事实逐项比（核对单四行比显示的字）
+.claude/scripts/readable/check-links.mjs  属 check：需求关联那一页与各模块页那一行读回来，与事实逐项比；关联指向不存在的东西另报 link-dangling
 .claude/skills/readable-docs/          什么时候跑、待办怎么补、说明怎么写
 
 装了框架的项目里

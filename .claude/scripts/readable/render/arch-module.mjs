@@ -22,6 +22,16 @@ function designLine(m, designOf) {
   return `<p data-section="designDocs">设计详述：${what} ${origin('fact')}</p>`;
 }
 
+// 「实现的需求：」那一行（第五期需求关联契约 docs/readable-spec/phase5-links-contract.md D 节）：项目有需求关联这一份时，接在「设计详述：」那一行后面
+// （没有那一行的接在开头的报数下面）——挂了这个模块的需求照需求规格里的先后逐条写「编号（或头一句）（档位）」、顿号隔开，一条一个 data-row
+// （值是隐去之后的需求锚点），链到需求关联那一页的那一行；一条都没有的写「没有关联到需求」。哪个模块挂了哪几条（reqsOf，render/req-links.mjs 的 ofModule）
+// 由入口经 renderArch 的选项一路传到 modulePage；没给的（没有需求关联这一份）这一行不出，模块页与加它之前逐字节相同。
+function reqLine(m, reqsOf) {
+  const reqs = reqsOf(m.id);
+  const what = reqs.length ? reqs.map((x) => `<span data-row="${esc(x.key)}"><a href="../${esc(x.href)}">${esc(x.label)}</a>（${x.state}）</span>`).join('、') : '<span data-k="none">没有关联到需求</span>';
+  return `<p data-section="reqs">实现的需求：${what}</p>`;
+}
+
 const PAIRS_INLINE = 3; // 文件对不超过 3 对的直接列出，多的收进可展开的区
 
 // 接口这一行的键与路径（D 节那张表）：方法加空格加完整路径，拼不出完整路径的用源码里的写法。模块页与接口总表同一个写法。
@@ -81,7 +91,7 @@ function fileRow(f, inj, m, i) {
     head == null ? '<span class="muted">没有文件头说明</span>' : `${headMark(f)}<span class="pre" data-k="head">${esc(head)}</span>`]);
 }
 
-export function modulePage(v, m, inj = { at: null }, designOf = null) {
+export function modulePage(v, m, inj = { at: null }, designOf = null, reqsOf = null) {
   const files = inj.at === 'arch-render' && inj.module === m.id ? m.files.slice(1) : m.files;
   const tables = [...new Set([...m.tables.reads, ...m.tables.writes])].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
   const head = (title, n, mark) => `<h2>${title}${n == null ? '' : `（${n}）`} ${mark}</h2>`;
@@ -94,6 +104,7 @@ export function modulePage(v, m, inj = { at: null }, designOf = null) {
     `<p>模块 ${code(m.id)}${m.layer ? ` · 所在的层：${esc(m.layer)}` : ''} ${judgedMark(m.status)}</p>`,
     `<p class="lead">${m.files.length} 个文件、${approxLines(m.lines)}；${m.routes.length} 个接口；依赖 ${m.uses.length} 个模块、被 ${m.usedBy.length} 个模块依赖；读 ${m.tables.reads.length} 张表、写 ${m.tables.writes.length} 张表。${origin('fact')}</p>`,
     ...(designOf ? [designLine(m, designOf)] : []),
+    ...(reqsOf ? [reqLine(m, reqsOf)] : []),
     archNote(`module:${m.id}`, m.note, '说明', '还没有说明。这个模块管什么，先看下面的文件与它们的文件头说明。'),
     `<h2>它与别的模块 ${origin('fact')}</h2>`,
     neighbors(v, m),

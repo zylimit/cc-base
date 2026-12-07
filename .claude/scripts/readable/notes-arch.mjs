@@ -32,7 +32,8 @@ const red = (s) => redact(String(s)).text;
 const clean = (s) => red(String(s).replace(/\s+/g, ' ').trim());
 const WHY = { runtime: '前缀是运行时定的', unmounted: '没找到它挂在哪，前面可能还有一段前缀' }; // 完整路径拼不出时，同页面上的标记
 // 文件头说明的头一句：第一行有字的，切到第一个句号（中文句号、问号、叹号，或英文的后面跟空白），再截到 80 个字。先过隐去。
-function firstSentence(head) {
+// 需求关联的待办（notes-links.mjs）给模块的头一句也用它，取法同这里。
+export function firstSentence(head) {
   if (head == null) return null;
   const line = head.split('\n').map((l) => l.trim()).find(Boolean);
   if (!line) return null;

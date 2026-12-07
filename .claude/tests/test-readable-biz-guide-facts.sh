@@ -98,8 +98,8 @@ eq "老项目（配置里没有 guides、没有 domain/、需求规格里没有�
 OLD="$TMP/old"; mkdir -p "$OLD"
 if git -C "$REPO_ROOT" archive "$PIN" .claude/scripts 2>/dev/null | tar -x -C "$OLD" 2>/dev/null && [ -f "$OLD/.claude/scripts/readable-docs.mjs" ] && [ ! -e "$OLD/.claude/scripts/readable/sources/biz-guide.mjs" ]; then
   OE="$OLD/.claude/scripts/readable-docs.mjs"; fj "$O" "$TMP/oo.json" "$OE"; pj "$O" "$TMP/oop.json" "$OE"
-  eq "老项目：去掉 biz、guide 两个 null 后的事实、报数（stderr）、pending --json 都与这一期之前的生成器（提交 ${PIN}）逐字节相同" "same|same|same" \
-    "$(nj 'const a=J(A[1]),b=J(A[2]);delete a.biz;delete a.guide;console.log(S(a)===S(b)?"same":"differ："+Object.keys(a).filter(k=>S(a[k])!==S(b[k])).join())' "$TMP/o.json" "$TMP/oo.json")|$(cmp -s "$TMP/o.json.err" "$TMP/oo.json.err" && echo same || echo differ)|$(cmp -s "$TMP/op.json" "$TMP/oop.json" && echo same || echo differ)"
+  eq "老项目：去掉 biz、guide 两个 null，links 也是 null 时一并去掉（需求关联，test-readable-links-*.sh 另验；不是 null 就留着、照样比出来）后的事实、报数（stderr）、pending --json 都与这一期之前的生成器（提交 ${PIN}）逐字节相同" "same|same|same" \
+    "$(nj 'const a=J(A[1]),b=J(A[2]);delete a.biz;delete a.guide;if(a.links===null)delete a.links;console.log(S(a)===S(b)?"same":"differ："+Object.keys(a).filter(k=>S(a[k])!==S(b[k])).join())' "$TMP/o.json" "$TMP/oo.json")|$(cmp -s "$TMP/o.json.err" "$TMP/oo.json.err" && echo same || echo differ)|$(cmp -s "$TMP/op.json" "$TMP/oop.json" && echo same || echo differ)"
 else skip "与这一期之前的生成器比：git 里取不到提交 ${PIN} 的生成器（浅克隆属正常），未执行 != 通过"; fi
 
 # 11 打死：guide 写成空串或全是空白的当成了导读版本（核对单会写「跑的时候是 」，说了没发生的事）/ 当成对不上进了 problems

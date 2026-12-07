@@ -106,8 +106,8 @@ eq "一个测试文件都没有（测试目录里只剩 .txt、node_modules 里�
 OLD="$TMP/old"; mkdir -p "$OLD"
 if git -C "$REPO_ROOT" archive "$PIN" .claude/scripts 2>/dev/null | tar -x -C "$OLD" 2>/dev/null && [ -f "$OLD/.claude/scripts/readable-docs.mjs" ] && [ ! -e "$OLD/.claude/scripts/readable/sources/tests-scan.mjs" ]; then
   OE="$OLD/.claude/scripts/readable-docs.mjs"; fj "$N" "$TMP/no.json" "$OE"; pj "$N" "$TMP/op.json" "$OE"
-  eq "一个测试文件都没有（配置里没有 guides，同老项目）：去掉 tests 与 biz、guide 两个 null 后的事实、报数（stderr）、pending --json 都与这一期之前的生成器（提交 ${PIN}）逐字节相同" "same|same|same" \
-    "$(nj 'const a=J(A[1]),b=J(A[2]);delete a.tests;if(a.biz===null&&a.guide===null){delete a.biz;delete a.guide}console.log(S(a)===S(b)?"same":"differ："+Object.keys(a).filter(k=>S(a[k])!==S(b[k])).join())' "$TMP/n.json" "$TMP/no.json")|$(cmp -s "$TMP/n.json.err" "$TMP/no.json.err" && echo same || echo differ)|$(cmp -s "$TMP/np.json" "$TMP/op.json" && echo same || echo differ)"
+  eq "一个测试文件都没有（配置里没有 guides，同老项目）：去掉 tests 与 biz、guide 两个 null，再去掉需求关联这一期新加的几样（这个夹具带编号又有架构，按契约有这一份：事实的 links 与各模块的 reqs、报数里「需求关联：」那一行、pending --json 的 links 与 summary.links，test-readable-links-*.sh 另验）后的事实、报数（stderr）、pending --json 都与这一期之前的生成器（提交 ${PIN}）逐字节相同" "same|same|same" \
+    "$(nj 'const a=J(A[1]),b=J(A[2]);delete a.tests;if(a.biz===null&&a.guide===null){delete a.biz;delete a.guide}delete a.links;a.arch.modules.forEach(m=>delete m.reqs);console.log(S(a)===S(b)?"same":"differ："+Object.keys(a).filter(k=>S(a[k])!==S(b[k])).join())' "$TMP/n.json" "$TMP/no.json")|$(grep -av '^readable-docs: 需求关联：' "$TMP/n.json.err" | cmp -s - "$TMP/no.json.err" && echo same || echo differ)|$(nj 'const t=fs.readFileSync(A[2],"utf8"),p=J(A[1]),g=x=>[S(x),S(x)+"\n",S(x,null,2),S(x,null,2)+"\n"],i=g(J(A[2])).indexOf(t);delete p.links;delete p.summary.links;console.log(i>=0&&g(p)[i]===t?"same":"differ")' "$TMP/np.json" "$TMP/op.json")"
 else skip "与这一期之前的生成器比：git 里取不到提交 ${PIN} 的生成器（浅克隆属正常），未执行 != 通过"; fi
 
 # 13 打死：.gitignore 排掉的目录里的测试混进来 / 没跟踪的、add -f 强加的漏了 / 已跟踪而磁盘上删了的还在 / 找不到 git 就整次失败（A 节、F 节「只取 git 认的文件」）

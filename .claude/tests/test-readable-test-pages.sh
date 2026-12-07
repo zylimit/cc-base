@@ -21,7 +21,6 @@ fj() { nd build --facts-json --root "$1" >"$2" 2>/dev/null || true; }
 yn() { if "$@" >/dev/null 2>&1; then printf y; else printf n; fi; }
 sm() { if [ "$1" = none ] || [ "$2" = none ]; then echo none; elif [ "$1" = "$2" ]; then echo same; else echo differ; fi; }  # 任一边取不到哈希（none）判不相同，不拿 none 比 none
 hs() { (cd "$1/docs/readable" 2>/dev/null && { find . -type f | sort; find . -type f | sort | xargs cat; } | cksum) || echo none; }
-hx() { (cd "$1/docs/readable" 2>/dev/null && find . -type f ! -path './test/*' ! -path './biz/*' ! -path './guide/*' ! -path ./index.html | sort >"$TMP/hx-list.txt" && { cat "$TMP/hx-list.txt"; xargs cat <"$TMP/hx-list.txt"; } | cksum) || echo none; }  # 除了总首页、test/ 与 biz/、guide/；清单不放 $TMP/l（那是夹具 L 的目录）
 w() { mkdir -p "$(dirname "$R/$1")"; local f=$1; shift; printf '%s\n' "$@" >"$R/$f"; }
 cat >"$TMP/p.js" <<'JS'
 const fs=require('fs'),J=f=>JSON.parse(fs.readFileSync(f,'utf8')),rd=f=>fs.readFileSync(f,'utf8'),sq=s=>String(s).replace(/\s+/g,''),IP=process.env.IP,red=s=>String(s).split(IP).join('〔已隐去〕').split('demo:'+process.env.PW).join('〔已隐去〕');
@@ -59,7 +58,11 @@ const lp=(R,F)=>{const t=T(F),b=[],o=[];for(const l of t.layers){const p=P(R)+'t
   FL.forEach((x,i)=>{const r=RR[i]||{h:''};e(k1(r.h,'kind')===x.kind&&(x.cases===null?k1(r.h,'unreadable')===(x.kind==='pytest'||x.kind==='js'?'这个文件读不出用例':'这类文件读不出用例'):k1(r.h,'count')===String(x.cases.length)&&ks(r.h,'case').join('|')===x.cases.map(c=>red(c.name)).join('|')&&(x.cases.length>30)===r.h.includes('<details'))
     &&ks(r.h,'rule').join()===x.rules.join()&&ks(r.h,'req').join()===x.reqs.join(),'row:'+x.file)})}
   return b.join(';')+'|'+o.join()};
-module.exports={fs,rd,txt,spans,rows,ks,sec,inRow,ix,rq,ds,lp,T,sum};
+// dz(新, 旧, 不比的路径)：两边 docs/readable 的文件清单相同、各页逐字节相同；只许模块页多一段「实现的需求：」、总首页多一项「需求关联」，都得是一整段插进去（需求关联那一期契约 D 节加的，test-readable-links-pages.sh 另验）
+const dz=(a,b,sk)=>{const L=d=>{const o=[],go=p=>{for(const e of fs.readdirSync(d+p,{withFileTypes:true}))e.isDirectory()?go(p+e.name+'/'):o.push(p+e.name)};go('');return o.filter(f=>!sk.test(f)).sort()},x=L(a+'/docs/readable/'),y=L(b+'/docs/readable/'),bad=x.join()===y.join()?[]:['清单'];
+  for(const f of x.filter(f=>y.includes(f))){const n=rd(a+'/docs/readable/'+f),o=rd(b+'/docs/readable/'+f);if(n===o)continue;let p=0,s=0;while(p<o.length&&n[p]===o[p])p++;while(s<o.length-p&&n[n.length-1-s]===o[o.length-1-s])s++;
+    const t=txt(n.slice(p,n.length-s));if(p+s!==o.length||!(/^arch\/m-[^/]+\.html$/.test(f)&&t.includes('实现的需求：')||f==='index.html'&&t.includes('需求关联')))bad.push(f)}return bad.join()||'same'};
+module.exports={fs,rd,txt,spans,rows,ks,sec,inRow,ix,rq,ds,lp,T,sum,dz};
 JS
 nj() { node -e "const H=require('$TMP/p.js'),A=process.argv;try{$1}catch(e){console.log('THROW '+String(e.message).slice(0,120))}" "${@:2}"; }
 # pk <词>：check 退出码非 0？｜有没有一条 kind 以 test- 或 note- 开头、where+detail（空白不计）把这几个词都含上的问题
@@ -163,7 +166,7 @@ eq "带隐去的路径 web/〔已隐去〕/a.test.js 提到两条需求：页面
 OLD="$TMP/old"; mkdir -p "$OLD"
 if git -C "$REPO_ROOT" archive "$PIN" .claude/scripts 2>/dev/null | tar -x -C "$OLD" 2>/dev/null && [ -f "$OLD/.claude/scripts/readable-docs.mjs" ] && [ ! -e "$OLD/.claude/scripts/readable/render/test.mjs" ]; then
   O1="$TMP/o1"; cp -r "$N0" "$O1"; O2="$TMP/o2"; cp -r "$F0" "$O2"; E="$OLD/.claude/scripts/readable-docs.mjs" bd "$O1"; OB1=$RB; E="$OLD/.claude/scripts/readable-docs.mjs" bd "$O2"; OB2=$RB
-  eq "与这一期之前的生成器（提交 ${PIN}）比：没有测试文件时整套页面逐字节相同；有测试文件时除了总首页 index.html 与 test/、biz/、guide/ 下的页，其余也逐字节相同（没有测试文件的那份配置去掉 guides，同老项目；有测试文件的那份留着 init 起草的 guides，上手指南另验）（取不到哈希的一边记 none、判不相同；前两栏自证旧版两次 build 都是 0，末一栏自证比的真是旧版：出了总首页、不出 test/）" "0|0|same|same|yn" "$OB1|$OB2|$(sm "$HN" "$(hs "$O1")")|$(sm "$(hx "$B")" "$(hx "$O2")")|$(yn test -f "$O2/docs/readable/index.html")$(yn test -e "$O2/docs/readable/test")"
+  eq "与这一期之前的生成器（提交 ${PIN}）比：没有测试文件时整套页面逐字节相同；有测试文件时除了总首页 index.html 与 test/、biz/、guide/ 下的页，其余也逐字节相同；需求关联这一期加的不算（两份都带编号、有按目录分的模块，按契约有这一份：links/ 下的页不比，模块页只许多一段「实现的需求：」、总首页只许多一项「需求关联」，都得是一整段插进去，别处另验）（没有测试文件的那份配置去掉 guides，同老项目；有测试文件的那份留着 init 起草的 guides，上手指南另验）（哪一边读不出来记 THROW、判不相同；前两栏自证旧版两次 build 都是 0，末一栏自证比的真是旧版：出了总首页、不出 test/）" "0|0|same|same|yn" "$OB1|$OB2|$(nj 'console.log(H.dz(A[1],A[2],/^links\//)+"|"+H.dz(A[3],A[4],/^(index\.html$|(test|biz|guide|links)\/)/))' "$N" "$O1" "$B" "$O2")|$(yn test -f "$O2/docs/readable/index.html")$(yn test -e "$O2/docs/readable/test")"
 else skip "与这一期之前的生成器比：git 里取不到提交 ${PIN} 的生成器（浅克隆属正常），未执行 != 通过"; fi
 
 echo "----- test-readable-test-pages: PASS=$PASS FAIL=$FAIL SKIPPED=$SKIP -----"

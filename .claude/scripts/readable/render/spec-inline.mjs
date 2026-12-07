@@ -2,10 +2,10 @@
 // 只改显示、不动文字：记号配上了变成标签（标签里的字照旧是原文），配不上的照字面显示；分句只是在句末插一个空的断行标记，
 // 一个字不加、一个字不少。核对器照同一条规矩自己写了一份（check-read.mjs 的 plainMarks，架构稿 §3 禁边不许它 import 这里），
 // 两份对同样的输入出同样的纯文字——出页面的代码吞了字，核对器才看得出来。
-// 规矩：`等宽` 是 N 个反引号起、到下一串恰好 N 个反引号止，中间原样、不再认别的记号；收不了尾的反引号照字面。
-// **粗体** 与 ~~删除线~~ 在等宽之外从左往右配：后面紧跟非空白的能起；前面紧跟非空白、与起的之间隔着东西的能收；
-// 收的时候夹在中间还没配上的起记号作废、照字面显示——配出来的标签总是规规矩矩地嵌套。
+// 记号怎么配（lex）与显示出来的纯文字（plain）在文档模型那一层的 model-spec.mjs，配法的规矩写在那边：需求关联的标签也要
+// 「去掉行内记号之后显示的字」，而 links 不许引 render（架构稿 §3），2026-12-07 第五期 Task 5.5 原样挪过去，这里引它。
 import { esc } from './layout.mjs';
+import { lex, shown } from '../model-spec.mjs';
 
 export const SPLIT_OVER = 200; // 契约 C 节：一条的文字超过 200 个字才分句
 const TAG = { '**': 'strong', '~~': 'del' };
@@ -18,56 +18,6 @@ const FULL = '。；？！', HALF = ';?!', DOT = '.';
 // 小标题后面紧跟的冒号或破折号跟着小标题走，免得下一行以冒号开头。
 const TERM_TAIL = /^\s*(?:——|[：:])\s*/u;
 
-// 切成 {t:'text',s,at} / {t:'code',s,at} / {t:'mark',m,at}；配上的记号带 pair（'open' / 'close'）与 mate（另一半的下标）。
-// at 是这一段在原文里的起点（码元下标）：判记号前后是不是空白看原文，不看切出来的段；流程链图插在原文的哪个位置也按它算。
-export function lex(s) {
-  const out = [];
-  let buf = '', bufAt = 0, i = 0;
-  const flush = () => { if (buf) out.push({ t: 'text', s: buf, at: bufAt }); buf = ''; };
-  const put = (t) => { if (!buf) bufAt = i; buf += t; };
-  while (i < s.length) {
-    if (s[i] === '`') {
-      let n = 1;
-      while (s[i + n] === '`') n++;
-      let j = i + n, end = -1;
-      while (j < s.length) {
-        if (s[j] !== '`') { j++; continue; }
-        let k = 1;
-        while (s[j + k] === '`') k++;
-        if (k === n) { end = j; break; }
-        j += k;
-      }
-      if (end < 0) { put(s.slice(i, i + n)); i += n; continue; }
-      flush();
-      out.push({ t: 'code', s: s.slice(i + n, end), at: i });
-      i = end + n;
-      continue;
-    }
-    const two = s.slice(i, i + 2);
-    if (TAG[two]) { flush(); out.push({ t: 'mark', m: two, at: i }); i += 2; continue; }
-    put(s[i]);
-    i++;
-  }
-  flush();
-  const open = [];
-  out.forEach((tk, k) => {
-    if (tk.t !== 'mark') return;
-    const prev = s[tk.at - 1], next = s[tk.at + 2];
-    const o = open.map((x) => out[x].m).lastIndexOf(tk.m);
-    if (o >= 0 && prev !== undefined && !WS.test(prev) && open[o] !== k - 1) {
-      Object.assign(out[open[o]], { pair: 'open', mate: k });
-      Object.assign(tk, { pair: 'close', mate: open[o] });
-      open.length = o;
-      return;
-    }
-    if (next !== undefined && !WS.test(next)) open.push(k);
-  });
-  return out;
-}
-
-// 页面上显示出来的纯文字（配上的记号不显示），给章名、步骤图的方框、引用的标题用。
-const shown = (t) => (t.t === 'mark' ? (t.pair ? '' : t.m) : t.s);
-export const plain = (s) => lex(s).map(shown).join('');
 const isEnd = (c) => FULL.includes(c) || HALF.includes(c);
 // 看得见、又不是句末记号、半角点或右括号的字：断行标记与流程链图都插在这样的字前面（inline 的 go 在同样的地方触发）。
 const starts = (c) => !WS.test(c) && !isEnd(c) && c !== DOT && !CLOSE.includes(c);

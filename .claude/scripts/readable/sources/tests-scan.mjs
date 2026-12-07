@@ -6,10 +6,11 @@
 // 不在它那张代码扩展名表里的不算；项目在 git 仓库里时只认 git 认的那批文件（testFiles），不在才照它遍历；配置的 ignore 不管这一份——默认的 ignore 本来就把测试目录排掉了。用例只在 code-lex.mjs 切出的
 // 「代码」上找（字符串与注释已抹成空格），不另写第三个词法。分层是项目判断，由 notes 读好、校验过交进来，这里不 import notes
 // （架构稿 §3：事实不掺 AI 的话）。一个测试文件都没有时交回 null：这个项目没有测试设计这一份。输出排好序，两次逐字节相同。
-import { spawnSync } from 'node:child_process';
 import { lstatSync, readFileSync, statSync } from 'node:fs';
 import { extname, join, resolve } from 'node:path';
 import { cmp } from '../model.mjs';
+import { reqIdOf } from '../model-spec.mjs';
+import { git, gitFailed, gitListed, gitStore } from './git-files.mjs';
 import { split, Unclosed } from './code-lex.mjs';
 import { assignTests } from '../test-map.mjs';
 import { CODE_EXT, SKIP_ANY, SKIP_ROOT, isTestFile, listFiles, scanTags } from '../../lib/design-rules.mjs';
@@ -100,8 +101,9 @@ function casesOf(file, kind, raw) {
   return kind === 'pytest' ? pyCases(sp) : jsCases(src, sp);
 }
 
-// 需求编号只认人读版需求规格里有显式编号的块（锚点 req:<编号>；同一个编号再出现时锚点接 ~2，去掉），按在需求规格里出现的先后、去重。
-const reqIdsOf = (spec) => [...new Set((spec?.blocks ?? []).filter((b) => b.anchor.startsWith('req:')).map((b) => b.anchor.slice(4).replace(/~\d+$/, '')))];
+// 需求编号只认人读版需求规格里有显式编号的块（锚点 req:<编号>；同一个编号再出现时锚点接 ~2，去掉——取法是 model-spec.mjs 的 reqIdOf，需求关联也用它），
+// 按在需求规格里出现的先后、去重。
+const reqIdsOf = (spec) => [...new Set((spec?.blocks ?? []).map((b) => reqIdOf(b.anchor)).filter((id) => id !== null))];
 // 整词（B 节）：前后都不是字母、数字、_、-；几个编号在同一处都对得上时只算最长的——按长度从长到短排进交替式，同一个起点先试长的。
 // 字母按英文字母算：中文里常紧贴着写（「覆盖REQ-A-01」），把汉字也算成字母就一个都认不出了。在正文全文里找，注释与字符串都算。
 function reqMatcher(ids) {
@@ -122,22 +124,10 @@ const noAccess = (e) => e?.code === 'EACCES' || e?.code === 'EPERM';
 // 符号链接，遍历也不收）；所在目录读不了的（lstat 抛 EACCES / EPERM）照收，到 extract 里按读不出用例算。git 不在（ENOENT）或者 root 不在工作树里，
 // 照遍历（design-rules 的 listFiles，design-trace 用的那一份）；别的失败（safe.directory 不对、索引坏了这一类，子模块与嵌套仓里的同样）抛 GitFailed，
 // 不悄悄退回遍历——退回了，页面就随机器变。
-export class GitFailed extends Error {}
-const GIT = { shell: false, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024, env: { ...process.env, LC_ALL: 'C' } };
-// 在 git 钩子里调用时，环境里带着 GIT_DIR、GIT_INDEX_FILE 这类：项目根那一次照旧继承（提交钩子里它读的正是要提交的那份索引）；对子模块与嵌套仓
-// 跑的每一次 git 先去掉这一批指向仓库位置的变量（git 的 githooks 文档对钩子里操作别的仓库就是这么要求的），不然读的是伞仓的索引。
-// 不照 rev-parse --local-env-vars 整张清：GIT_CONFIG_COUNT / KEY / VALUE 与 GIT_CONFIG_PARAMETERS 留着，环境变量给的 safe.directory 靠它们，
-// git 自己进子模块时也留着这两样。
-const REPO_VARS = new Set(['GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE', 'GIT_COMMON_DIR', 'GIT_OBJECT_DIRECTORY', 'GIT_ALTERNATE_OBJECT_DIRECTORIES', 'GIT_PREFIX', 'GIT_IMPLICIT_WORK_TREE']);
-const SUB = { ...GIT, env: Object.fromEntries(Object.entries(GIT.env).filter(([k]) => !REPO_VARS.has(k))) };
-const git = (dir, sub, ...args) => spawnSync('git', ['-C', dir, ...args], sub ? SUB : GIT);
+// git 的那几样判法（钩子里的环境变量、在不在工作树里、ls-files、报错带全文）在 git-files.mjs，上手指南取构建文件名也用它；报错点名「测试设计」。
+const WHAT = '测试设计';
 const isTest = (f) => CODE_EXT.has(extname(f)) && isTestFile(f);
 const own = (f) => { const p = f.split('/'); return !p.slice(0, -1).some((s) => SKIP_ANY.has(s)) && !(p.length > 1 && SKIP_ROOT.has(p[0])); };
-// 报错带上 git 报错的全文（修法提示常在第一行之后，只留第一行就丢了），由入口打一行起头、不打调用栈；子模块、嵌套仓里出的错点名是哪个仓库。
-function gitFailed(r, repo) {
-  const why = r.error ? r.error.message : r.status === null ? `git 被信号 ${r.signal} 终止` : `git 退出码 ${r.status}`, said = String(r.stderr ?? '').trim();
-  return new GitFailed(`测试设计：取 git 认的文件失败（${why}）${repo ? `，出错的是项目里的 ${repo} 这个仓库` : ''}${said ? `\n${said}` : ''}`);
-}
 // lstat：不在交回 undefined，所在目录读不了交回 'noAccess'，别的错照常抛。
 const statOf = (p) => { try { return lstatSync(p, { throwIfNoEntry: false }); } catch (e) { if (noAccess(e)) return 'noAccess'; throw e; } };
 // 一个仓库的存放处（rev-parse --git-common-dir）是哪一个：同一个仓库的几份检出（git worktree add 出来的）共用一个，子模块的在父仓 .git/modules/<名> 下、
@@ -149,26 +139,20 @@ const storeId = (dir, store) => { const s = statSync(resolve(dir, store.trim()),
 // 存放处取过了的是同一个仓库的另一份检出，不取（项目根自己是一份 linked worktree 时，它底下同一个仓库的别的检出同样不取）；没有 .git 的
 // （子模块没取出来，只剩一个空目录）没有文件可算；整个落在跳过的目录里的（own(`${f}/-`) 不成立）不往里取，取出来也全被筛掉。
 function repoFiles(root, repo, out, taken) {
-  const ls = git(join(root, repo), repo !== '', 'ls-files', '-co', '--exclude-standard', '-z');
-  if (ls.error || ls.status !== 0) throw gitFailed(ls, repo);
-  for (const e of new Set(ls.stdout.split('\0'))) {
-    if (!e) continue;
+  for (const e of gitListed(join(root, repo), repo !== '', WHAT, repo)) {
     const f = repo ? `${repo}/${e.replace(/\/$/, '')}` : e.replace(/\/$/, ''), st = statOf(join(root, f));
     if (st === 'noAccess' || st?.isFile()) { if (isTest(f)) out.push(f); continue; }
     if (!st?.isDirectory() || !own(`${f}/-`) || !statOf(join(root, f, '.git'))) continue;
     const cd = git(join(root, f), true, 'rev-parse', '--git-common-dir');
-    if (cd.error || cd.status !== 0) throw gitFailed(cd, f);
+    if (cd.error || cd.status !== 0) throw gitFailed(WHAT, cd, f);
     const id = storeId(join(root, f), cd.stdout);
     if (!taken.has(id)) { taken.add(id); repoFiles(root, f, out, taken); }
   }
   return out;
 }
 function testFiles(root) {
-  const at = git(root, false, 'rev-parse', '--is-inside-work-tree', '--git-common-dir'), [inside, store] = String(at.stdout ?? '').split('\n');
-  if (at.error?.code === 'ENOENT' || (at.status === 0 && inside.trim() === 'false') || (at.status !== 0 && /not a git repository/.test(at.stderr ?? ''))) {
-    return listFiles(root).filter(isTest);
-  }
-  if (at.error || at.status !== 0) throw gitFailed(at, '');
+  const store = gitStore(root, WHAT); // null：git 不在或 root 不在工作树里
+  if (store === null) return listFiles(root).filter(isTest);
   return [...new Set(repoFiles(root, '', [], new Set([storeId(root, store)])))].filter(own);
 }
 

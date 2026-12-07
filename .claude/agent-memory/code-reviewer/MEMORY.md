@@ -35,3 +35,4 @@
 - [设计详述投影页](pattern_rule-projection-from-design-docs.md) — 两套解析器走岔
 - [测试设计取文件与页面](../../../docs/agent-notes/code-reviewer/pattern_test-design-scan-and-pages.md) — 子模块 worktree 抢先、真钩子 env
 - [人记记录与导读页](pattern_human-record-checklist-pages.md) — 自检按份删、未来日期、被忽略文件进指纹
+- [需求关联页五攻](pattern_req-links-cut-redact-and-anchors.md) — 先截后隐去漏半截密钥、check 原样打锚点

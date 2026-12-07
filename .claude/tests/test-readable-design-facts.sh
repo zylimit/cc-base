@@ -98,8 +98,8 @@ eq "ignore 命中 docs/design/ 整个目录：全部不算，designDocs 是空�
 OLD="$TMP/old"; mkdir -p "$OLD"
 if git -C "$REPO_ROOT" archive "$PIN" .claude/scripts/readable-docs.mjs .claude/scripts/readable 2>/dev/null | tar -x -C "$OLD" 2>/dev/null && [ -f "$OLD/.claude/scripts/readable-docs.mjs" ] && ! grep -rqF designDocs "$OLD/.claude/scripts"; then
   env -u CLAUDE_PROJECT_DIR node "$OLD/.claude/scripts/readable-docs.mjs" build --facts-json --root "$N" >"$TMP/o.json" 2>/dev/null || true
-  eq "没有 docs/design/（配置里没有 guides，同老项目）：去掉那两个空数组、tests（测试设计那一份，test-readable-test-facts.sh 另验）与 biz、guide 两个 null（业务入门与上手指南，test-readable-biz-guide-facts.sh 另验）后，事实与这一期之前的生成器（提交 ${PIN}）取出来的相同" "same" \
-    "$(nj 'const a=J(process.argv[1]),b=J(process.argv[2]);delete a.designDocs;delete a.designOrphanTags;delete a.tests;if(a.biz===null&&a.guide===null){delete a.biz;delete a.guide}console.log(S(a)===S(b)?"same":"differ："+Object.keys(a).filter(k=>S(a[k])!==S(b[k])).join())' "$TMP/n.json" "$TMP/o.json")"
+  eq "没有 docs/design/（配置里没有 guides，同老项目）：去掉那两个空数组、tests（测试设计那一份，test-readable-test-facts.sh 另验）与 biz、guide 两个 null（业务入门与上手指南，test-readable-biz-guide-facts.sh 另验），links 也是 null 时一并去掉（需求关联，test-readable-links-*.sh 另验）后，事实与这一期之前的生成器（提交 ${PIN}）取出来的相同" "same" \
+    "$(nj 'const a=J(process.argv[1]),b=J(process.argv[2]);delete a.designDocs;delete a.designOrphanTags;delete a.tests;if(a.biz===null&&a.guide===null){delete a.biz;delete a.guide}if(a.links===null)delete a.links;console.log(S(a)===S(b)?"same":"differ："+Object.keys(a).filter(k=>S(a[k])!==S(b[k])).join())' "$TMP/n.json" "$TMP/o.json")"
 else skip "与这一期之前的生成器比事实：git 里取不到提交 ${PIN} 的生成器（浅克隆属正常），未执行 != 通过"; fi
 
 # 10 打死：规则的认法搬进共用库后 design-trace 的行为悄悄变了（它是发版链上的闸）

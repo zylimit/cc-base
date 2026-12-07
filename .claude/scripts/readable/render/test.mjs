@@ -13,8 +13,8 @@
 import { esc, code, attrs, page, table, origin } from './layout.mjs';
 import { CSS, judgedMark, TODO, row, section, none, fold, folded, redactions } from './arch-kit.mjs';
 import { noteHtml, noteMark, noteState, STALE_TEXT } from './note.mjs';
-import { blockIds, flat } from './spec-figures.mjs';
-import { scrubSpec } from './spec-scrub.mjs';
+import { blockIds, flat, specPlaces } from './spec-figures.mjs';
+import { reqIdOf } from '../model-spec.mjs';
 import { TEST, layerFile, layerPage, pathK, runCell, idCode } from './test-layer.mjs';
 import { redact } from '../sensitive.mjs';
 
@@ -57,24 +57,20 @@ function view(facts) {
   };
 }
 
-// 需求编号链到需求规格章页上那一块（D 节第 4 段）：哪一块在哪一章，取自 renderSpec 交回的 perPage（每章的文件名与块数，照先后）；
-// 块的 id 用需求规格那一份的 blockIds 在那一章隐去过的块上算（renderSpec 也是这样算的）——不照分章的规矩另算一遍，两边走岔链接就指空。
-// 同一个编号出现几次的（锚点接 ~2），链到头一次出现的那一块。交回「编号（原文）→ 相对 docs/readable/ 的地址」。
+// 需求编号链到需求规格章页上那一块（D 节第 4 段）：块与章页的对应取 spec-figures.mjs 的 specPlaces（哪一块在哪一章取自 renderSpec 交回的 perPage，
+// 块的 id 同 renderSpec 的算法）——需求关联那一份也取它，口径只有一个。同一个编号出现几次的（锚点接 ~2），链到头一次出现的那一块。
+// 交回「编号（原文）→ 相对 docs/readable/ 的地址」。
 function reqPlaces(spec, perPage) {
-  const out = new Map();
-  if (!spec) return out;
-  const shown = scrubSpec(spec).blocks;
-  let i = 0;
-  for (const p of perPage) {
-    const ids = blockIds(shown.slice(i, i + p.blocks));
-    for (let j = i; j < i + p.blocks; j++) {
-      const a = spec.blocks[j].anchor, id = a.startsWith('req:') ? a.slice(4).replace(/~\d+$/, '') : null;
-      if (id !== null && !out.has(id)) out.set(id, `spec/${p.file}#${ids.get(shown[j].n)}`);
-    }
-    i += p.blocks;
+  const out = new Map(), at = specPlaces(spec, perPage);
+  for (const b of spec?.blocks ?? []) {
+    const id = reqIdOf(b.anchor);
+    if (id !== null && !out.has(id) && at.has(b.anchor)) out.set(id, at.get(b.anchor));
   }
   return out;
 }
+// 需求表每一行的 id（第五期需求关联契约 D 节，只在有需求关联这一份时带）：照需求规格那一份的 blockIds 在隐去过的编号上起——形如 REQ-… 的就是编号本身，
+// 别的取「a- 加锚点指纹的前 8 位」，重了的接 -2。ids 是隐去之后的编号、照表里的先后，交回「下标 → id」；需求关联那一页（req-links.mjs）照同一个函数算出链过来的地址。
+export const reqRowIds = (ids) => blockIds(ids.map((id, n) => ({ anchor: `req:${id}`, n })));
 
 // 导读（C 节）：同架构首页的说明区，过期的照显、上面加横条，横条后半句说为什么过期。
 function docNote(n) {
@@ -104,7 +100,8 @@ function fileList(paths) {
   return `<span data-k="count">${paths.length}</span> 个${ul(paths.slice(0, REQ_TOP))}${rest.length ? `\n${folded(`还有 ${rest.length} 个`, ul(rest))}` : ''}`;
 }
 
-function reqSection(v, places, flip) {
+// rowIds：有需求关联这一份时每一行多带一个 id（第五期需求关联契约 D 节），给那一页「怎么验」一格链过来；没有这一份的一个字节不多。
+function reqSection(v, places, flip, rowIds) {
   const head = '<h2>需求由哪些测试守着</h2>';
   if (!v.reqs.length) return section('reqs', `${head}\n<p>需求规格里没有带编号的条目，连不上。</p>`);
   const flipAt = flip ? v.reqs.findIndex((q) => q.files.length) : -1;
@@ -112,6 +109,7 @@ function reqSection(v, places, flip) {
     { attrs: { 'data-k': 'req' }, html: places.has(q.raw) ? `<a href="${esc(`../${places.get(q.raw)}`)}">${idCode(q.id)}</a>` : idCode(q.id) },
     q.files.length && i !== flipAt ? fileList(q.files) : '<span class="muted" data-k="none">没有测试提到它</span>',
   ]));
+  if (rowIds) { const ids = reqRowIds(v.reqs.map((q) => q.id)); rows.forEach((r, i) => { r.attrs.id = ids.get(i); }); }
   return section('reqs', `${head}\n<p>这是照测试文件里出现的需求编号算的：提到了不等于测了（注释里写着「还没测」也算提到），没提编号的测试不在这张表里，也不等于没测。</p>\n<p class="muted">点编号到需求规格里那一条。</p>\n`
     + table(['需求', '提到它的测试文件'], rows, ['180px', null]));
 }
@@ -138,7 +136,7 @@ function indexPage(v, o) {
     `<p class="muted">${HOW}</p>`,
     docNote(v.note),
     layerSection(v, o.drop),
-    reqSection(v, o.places, o.flip),
+    reqSection(v, o.places, o.flip, o.rowIds),
     ...(v.designs.length ? [designSection(v, o.designDocs)] : []),
     ...(v.unlayered.length ? [section('unlayered', `<h2>没归到任何一层的测试文件（${v.unlayered.length} 个）</h2>\n<p class="muted">项目判断里的分层（<code>testLayers</code>）哪一层的 paths 都没匹配到它们，所以不在任何一层的页上；要归层，改 <code>${MAP}</code>。</p>\n`
       + fold(['测试文件'], v.unlayered.map((p) => row(p, [pathK('key', p)])), null, '个'))] : []),
@@ -160,11 +158,12 @@ function injection(facts) {
 
 // 入口：模型 → 测试设计这一份的全部页面（项目没有测试文件时交回 null），外加总首页上那一条目录项；title 是配置的标题（这里过隐去，同算法设计）。
 // specPages：需求规格那一份 renderSpec 交回的 stats.perPage（没配需求规格的给空数组），需求编号的链接靠它找到在哪一章。
-export function renderTest(facts, { title, specPages = [] }) {
+// rowIds：项目有需求关联这一份时入口给 true，需求表每一行多带一个 id（见 reqSection）；不给的页面与加它之前逐字节相同。
+export function renderTest(facts, { title, specPages = [], rowIds = false }) {
   const inj = injection(facts);
   if (!facts.tests) return null;
   const shown = redact(title).text, v = view(facts);
-  const home = indexPage(v, { title: shown, places: reqPlaces(facts.spec, specPages), designDocs: facts.designDocs, drop: inj === 'test-layer-drop', flip: inj === 'test-req-flip' });
+  const home = indexPage(v, { title: shown, places: reqPlaces(facts.spec, specPages), designDocs: facts.designDocs, drop: inj === 'test-layer-drop', flip: inj === 'test-req-flip', rowIds });
   const layers = v.layers.map((l) => layerPage(v, l, shown)), cases = v.files.reduce((s, f) => s + (f.cases?.length ?? 0), 0);
   return {
     entry: { href: HOME, label: TEST, summary: `测试文件 ${v.files.length} 个、分 ${v.layers.length} 层、读得出的用例 ${cases} 条` },

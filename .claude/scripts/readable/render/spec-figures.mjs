@@ -5,11 +5,13 @@
 // 流程链图插在一块的字中间（这句话后面），所以整张图没有换行符、外面是一个 <span>：段落里放 <figure> 浏览器会把段落提前收尾，
 // 引用的区按 pre-line 排，多一个换行符就多一个空行。
 import { esc, attrs, textW } from './layout.mjs';
-import { plain, sentences } from './spec-inline.mjs';
+import { sentences } from './spec-inline.mjs';
 import { fingerprint } from '../model.mjs';
+import { scrubSpec } from './spec-scrub.mjs';
+import { cut, plain } from '../model-spec.mjs'; // 显示出来的字与截字在文档模型那一层（需求关联的标签也用，2026-12-07 Task 5.5 挪去），cut 照旧从这里转出
 
 export const flat = (s) => plain(s).replace(/\s+/g, ' ').trim();
-export const cut = (s, n) => { const cs = Array.from(s); return cs.length > n ? `${cs.slice(0, n).join('')}…` : s; };
+export { cut };
 const squash = (s) => s.replace(/\s+/g, ' ').trim();
 
 // ---- 条目的地址 ----
@@ -25,6 +27,21 @@ export function blockIds(blocks) {
     for (let k = 2; used.has(id); k++) id = `${base}-${k}`;
     used.add(id);
     out.set(b.n, id);
+  }
+  return out;
+}
+// 每一块在人读版需求规格章页上的地址：来源里的锚点 → 相对 docs/readable/ 的「spec/s-<两位章号>.html#<块的 id>」。哪一块在哪一章取自 renderSpec 交回的
+// perPage（每章的文件名与块数，照先后）；块的 id 用上面的 blockIds 在那一章隐去过的块上算（renderSpec 也是这样算的）——不照分章的规矩另算一遍，
+// 两边走岔链接就指空。测试设计的需求表（test.mjs）与需求关联（req-links.mjs）都从这一份取，块与章页的对应只有这一个口径；同一个锚点只认头一处。
+export function specPlaces(spec, perPage) {
+  const out = new Map();
+  if (!spec) return out;
+  const shown = scrubSpec(spec).blocks;
+  let i = 0;
+  for (const p of perPage) {
+    const ids = blockIds(shown.slice(i, i + p.blocks));
+    for (let j = i; j < i + p.blocks; j++) if (!out.has(spec.blocks[j].anchor)) out.set(spec.blocks[j].anchor, `spec/${p.file}#${ids.get(shown[j].n)}`);
+    i += p.blocks;
   }
   return out;
 }

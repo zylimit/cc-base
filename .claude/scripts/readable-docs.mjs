@@ -43,7 +43,7 @@ import { join } from 'node:path';
 import { cmp } from './readable/model.mjs';
 import { cmdInit, cmdSuggest } from './readable/init.mjs';
 import { SpecLoss } from './readable/sources/md-blocks.mjs';
-import { GitFailed } from './readable/sources/tests-scan.mjs';
+import { GitFailed } from './readable/sources/git-files.mjs';
 import { ConfigError, loadConfig, putNotes, confirmNotes, dropNotes, pendingList } from './readable/notes.mjs';
 import { collect, loadFacts, pages, tallies } from './readable/pipeline.mjs';
 import { OUT, publish } from './readable/render/publish.mjs'; // 原子落盘归 render 模块（契约 C 节），入口只调用它
@@ -101,7 +101,7 @@ function cmdCheck(o) {
 function cmdBuild(o) {
   const cfg = loadConfig(o.root), skipped = {};
   const facts = collect(o.root, cfg, skipped);
-  const { tally, archTally, testTally, bizTally, guideTally } = tallies(cfg, facts);
+  const { tally, archTally, testTally, bizTally, guideTally, linksTally } = tallies(cfg, facts);
   const sk = Object.entries(skipped).sort((a, b) => cmp(a[0], b[0]));
   if (o.factsJson) {
     // 不用 process.exit：大块输出写进管道时提前退出会截断，只设退出码让事件循环自己排空。
@@ -109,11 +109,11 @@ function cmdBuild(o) {
     console.error(`readable-docs: ${tally}`);
     if (archTally) console.error(`readable-docs: ${archTally}`);
     if (testTally) console.error(`readable-docs: ${testTally}`);
-    for (const x of [bizTally, guideTally]) if (x) console.error(`readable-docs: ${x}`); // 业务入门、上手指南（第五期契约 B 节），各自为 null 时不出
+    for (const x of [bizTally, guideTally, linksTally]) if (x) console.error(`readable-docs: ${x}`); // 业务入门、上手指南、需求关联（第五期两份契约 B 节），各自为 null 时不出
     if (sk.length) console.error(`readable-docs: 略过的非结构语句：${sk.map(([k, n]) => `${k} ${n}`).join('、')}`);
     return;
   }
-  const { db, spec, arch, archDocs, design, test, biz, guide, files } = pages(o.root, cfg, facts);
+  const { db, spec, arch, archDocs, design, test, biz, guide, links, files } = pages(o.root, cfg, facts);
   // 落盘前对临时目录跑核对第 2 项（契约 H 节），不过就不换上，CheckFailed 往上抛成退出码 3。
   publish(o.root, files, (tmp) => selfCheck(tmp, facts));
   const bytes = files.reduce((s, f) => s + Buffer.byteLength(f.html), 0);
@@ -136,6 +136,9 @@ function cmdBuild(o) {
     if (t) console.log(`  ${t}`);
     if (p) console.log(`  ${name}的页面：${p.stats.pages} 页（首页与${what}逐块页 ${p.stats.docs} 份）；隐去 ${p.stats.hidden} 处`);
   }
+  // 需求关联（第五期需求关联契约 B 节）：报事实的一行同 --facts-json，接在上手指南后面；links 为 null 时不出，没有这一份的项目报数与之前逐字相同。
+  if (linksTally) console.log(`  ${linksTally}`);
+  if (links) console.log(`  需求关联的页面：${links.stats.pages} 页；隐去 ${links.stats.hidden} 处`); // 页面的几页、隐去几处另起一行（D 节），同业务入门那两行
   if (spec) {
     const k = {};
     for (const b of facts.spec.blocks) k[b.kind] = (k[b.kind] || 0) + 1;
@@ -194,6 +197,12 @@ function cmdPending(o) {
     console.log(`${g.anchor}${g.missing ? '  缺说明' : ''}`);
     if (g.stale) staleLines([g.stale]);
   }
+  // 需求关联要看的（第五期需求关联契约 C 节）：接在各段导读后面、孤儿前面；没有这一份、或一条要看的都没有（r.links 为 null）时一行都不多。
+  if (r.links) {
+    const n = (st) => r.links.items.filter((x) => x.state === st).length;
+    console.log(`需求关联要看的：未关联 ${n('unlinked')} 条、待复核 ${n('review')} 条`);
+    for (const x of r.links.items) console.log(`${x.req}  ${x.state === 'unlinked' ? '未关联' : '待复核'}`);
+  }
   for (const x of r.orphans) console.log(`孤儿 ${x.anchor}（锚点已经不存在），正文：\n${indent(x.text)}`);
 }
 
@@ -229,7 +238,8 @@ try {
   else if (e instanceof CheckFailed) { console.error(`readable-docs: ${e.message}`); process.exitCode = 3; }
   // 需求规格切块的还原自检不过（第二期契约 B 节）：点名哪一行对不上，退出码 3，什么都不出。
   else if (e instanceof SpecLoss) { console.error(`readable-docs: ${e.message}`); process.exitCode = 3; }
-  // 测试设计取 git 认的文件失败（第五期测试契约 A 节）：报错带上 git 报错的全文（修法提示在里面），不打调用栈，退出码 3。
+  // 测试设计取 git 认的文件、上手指南取根目录下 git 认的构建文件名失败（第五期两份契约，判法在 readable/sources/git-files.mjs）：
+  // 报错点名是哪一份、带上 git 报错的全文（修法提示在里面），不打调用栈，退出码 3。
   else if (e instanceof GitFailed) { console.error(`readable-docs: ${e.message}`); process.exitCode = 3; }
   else { console.error(`readable-docs: 脚本自身出错：${e?.stack || e}`); process.exitCode = 3; }
 }

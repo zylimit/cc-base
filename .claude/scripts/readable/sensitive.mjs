@@ -96,6 +96,29 @@ export function redact(text) {
   return { text: out, hits };
 }
 
+// 原文里哪几段是要隐去的：每段 [起, 止)，码元下标，按规则的先后、一条规则里按出现的先后排，几条规则认的段交叠的照留。
+// 截字的截口不切开它们（cutWhole），需求关联的标签找头一句的句末也躲开它们（links-req.mjs）——认段的口径只有这一份，不另抄。
+// 段在原文上、按每条规则各自找：隐去时前一条规则换进去的记号会改后一条看到的字，这里只问原文里哪几段是要隐去的。
+// 用规则的副本找：规则带 g，matchAll 从原规则的 lastIndex 接着找，原规则上留着上一次的 lastIndex 就会漏掉前面的段。
+export const sensitiveSpans = (text) => RULES.flatMap((rule) => [...text.matchAll(new RegExp(rule.re))].map((m) => [m.index, m.index + m[0].length]));
+
+// 截到第 n 个字（按码点，不切出半个代理对）为止，截口不切开要隐去的字。为什么要它：事实里的字是原文，隐去只在页面与核对的输出上做；
+// 先截后隐去，截剩的半截地址或口令规则认不出，原样上了页面，落盘前的兜底与 check 也都认不出（第五期 5.5 审查实测：需求的标签截在内网地址中间）。
+// 截口落在哪条规则认得出的一段中间的，挪到这一段的前面；挪过去又落进别的规则认的、交叠的一段的，接着挪，挪到不落在任何一段中间为止。
+// spans 不传就在 text 上找（sensitiveSpans）；text 是一段更长的字的开头时由调用方传那整段字上找出的段，不在截过的字上认（需求关联的标签截的是头一句，links-req.mjs）。
+// 交回 {text, cut}：text 是截下来的字（没超过 n 个字的原样交回），cut 说截没截；末尾加不加「…」由调用方定。
+export function cutWhole(text, n, spans) {
+  const cs = Array.from(text);
+  if (cs.length <= n) return { text, cut: false };
+  let at = cs.slice(0, n).join('').length; // 截口的码元下标，段的起止同是码元下标；各条规则的段都从 ASCII 或汉字起，不会起在半个代理对上
+  const sp = spans ?? sensitiveSpans(text);
+  for (let moved = true; moved;) {
+    moved = false;
+    for (const [s, e] of sp) if (s < at && at < e) { at = s; moved = true; }
+  }
+  return { text: text.slice(0, at), cut: true };
+}
+
 // 命中了哪几类（按规则顺序去重），给 note put 拒收时说原因。
 export function sensitiveKinds(text) {
   if (typeof text !== 'string' || text === '') return [];

@@ -98,5 +98,19 @@ eq "没配需求规格（配置的 spec 是 null，有 domain/）：biz/index.ht
 # 9 打死：业务入门首页的规则与例外少出一块，落盘前的自检没拦（另两个注入点一个在取事实那一侧、一个只碰核对单，都够不着这一项）/ 拦了却动了原有页面 / 没有这一章时悄悄成功
 eq "注入点 biz-rule-drop：有规则与例外那一章的（P）build 退出码 3、docs/readable 逐字节不变；没有这一章、只有口径库的（E1）与两样都没有的老项目（O）设了也是 3、页面不动" "3|same;3|same;3|same" "$(inj "$P" biz-rule-drop "$HP");$(inj "$E1" biz-rule-drop "$HE1");$(inj "$O" biz-rule-drop "$HO")"
 
+# 10 打死（5.4 复核轮的三条残留）：被 .gitignore 排掉的构建文件进了 buildFiles、写完导读再建它导读就过期 / 两头带空白的导读版本被当成改过 / 规则与例外只有标题时 biz-rule-drop 悄悄成功
+G="$TMP/g"; cp -r "$P" "$G"; git -C "$G" init -q; printf '.python-version\n' >"$G/.gitignore"; bd "$G"; GB=$RB; : >"$G/.python-version"; ck "$G"; GC=$RC; fj "$G" "$TMP/g.json"; NG="$TMP/ng"; cp -r "$P" "$NG"; : >"$NG/.python-version"; fj "$NG" "$TMP/ng.json"
+eq "R-1：git 仓库里被 .gitignore 排掉的 .python-version 不进 buildFiles，写好 doc:guide、build 之后再建它，check 仍是 0 条；不是 git 仓库的照遍历、算进去（前两栏：build 0、check 退出码 0）" "0|0|0|n|y" \
+  "$GB|$GC|$(nj 'const b=f=>J(f).guide.buildFiles.includes(".python-version")?"y":"n";console.log(J(A[1]).problems.length+"|"+b(A[2])+"|"+b(A[3]))' "$TMP/c.json" "$TMP/g.json" "$TMP/ng.json")"
+W2="$TMP/w2"; cp -r "$P" "$W2"; printf '{"version":1,"guide":[{"step":"env","by":"张三","on":"2026-12-01","result":"pass","guide":"  %s\\t"}]}\n' "$V" >"$W2/docs/readable-src/runs.json"; bd "$W2"; ck "$W2"
+eq "R-2：记录里的 guide 是两头带空白的现行导读版本，核对单 env 那一行不另标「导读改过」（build 0、check 0；末栏整页搜「导读改过」——run() 取版本的写法认不出带空白的版本，不能只靠它）" "0|0|y,2026-12-01,pass,-,-|n" "$RB|$RC|$(nj 'console.log(H.run(H.rd(A[1]),"env",["张三"])+"|"+H.has(A[1],"导读改过"))' "$W2/docs/readable/guide/index.html")"
+R="$TMP/e4"; w Product-Spec.md '# 规格' '' '## 1. 规则与例外' '' '## 2. 背景' '' '下单要快。'; nd init --root "$R" >/dev/null 2>&1 || true; bd "$R"; E4B=$RB; HE4=$(hs "$R")
+eq "R-3：规则与例外这一章只有标题时设 biz-rule-drop，退出码 3、docs/readable 逐字节不变（首栏：build 0）" "0|3|same" "$E4B|$(inj "$R" biz-rule-drop "$HE4")"
+
+# 11 打死（5.5 审查补清，A 节 runs.json 那一段）：记录对不上的说明引原值先截后隐去，内网地址截剩的半截上了上手指南首页（同需求关联 B 节 label 的毛病）
+W7="$TMP/w7"; cp -r "$P0" "$W7"; printf '{"version":1,"guide":[{"step":"%s10.%s.%s.%s尾巴","by":"甲","on":"2026-12-01","result":"pass"}]}\n' "$(printf '七%.0s' $(seq 1 72))" $((200 + 1)) $((10 + 7)) $((20 + 3)) >"$W7/docs/readable-src/runs.json"; bd "$W7"
+eq "runs.json 一条的 step 是认不出的长串（72 个字后接一个内网地址，地址跨在说明引用的第 80 个字上）：上手指南首页「记录对不上的」那一段列了它（guide[0].step），整页搜不到地址截剩的那一截（10.$((200 + 1))…）（首栏：build 0）" "0|y|n" \
+  "$RB|$(nj 'console.log(H.has(A[1],"guide[0].step"))' "$W7/docs/readable/guide/index.html")|$(yn grep -qF "10.$((200 + 1))" "$W7/docs/readable/guide/index.html")"
+
 echo "----- test-readable-biz-guide-pages: PASS=$PASS FAIL=$FAIL SKIPPED=$SKIP -----"
 [ "$FAIL" -eq 0 ]

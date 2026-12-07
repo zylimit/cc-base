@@ -16,7 +16,7 @@ import { readJson } from './config.mjs';
 import { readArchMap } from './arch-map.mjs';
 import { archAnchors, pendingArch } from './notes-arch.mjs';
 import { readTestMap, testAnchors, withTestPending } from './notes-test.mjs';
-import { bizGuideAnchors, withBizGuidePending } from './notes-biz-guide.mjs';
+import { bizGuideAnchors, withBizGuidePending } from './notes-biz-guide.mjs'; import { withLinksPending } from './notes-links.mjs';
 export { ConfigError };
 export { CONFIG, loadConfig } from './config.mjs';
 export const MAP = 'docs/readable-src/map.json';
@@ -32,14 +32,14 @@ const str = (v) => typeof v === 'string' && v !== '';
 // 项目判断（契约 F 节）。tables 是建表定义里有的表名；点名不分大小写，落到建表定义里的写法上。
 // 返回校验过的一份：tableGroups 为 null 表示没有分组判断（照前缀分），每组只剩存在的、先出现的表；
 // dynamicTables 只剩文件存在的条目与存在的表。对不上的每一条进 problems：{where, problem}，按在文件里出现的先后。
-// arch 是 modules 与 layers 的校验结果（arch-map.mjs）：它对不上的另进 arch.problems，上架构那一份，不进数据库设计的清单；tests 是 testLayers 的（test-map.mjs），同样另进 tests.problems。
+// arch 是 modules 与 layers 的校验结果（arch-map.mjs）：它对不上的另进 arch.problems，上架构那一份，不进数据库设计的清单；tests 是 testLayers 的（test-map.mjs），同样另进 tests.problems；reqLinks 原样交出（没写是 undefined），对着需求规格与架构查在 links-req.mjs。
 export function loadMap(root, tables) {
-  const out = { tableGroups: null, dynamicTables: [], problems: [], arch: { modules: null, layers: [], problems: [] }, tests: { layers: null, problems: [] } };
+  const out = { tableGroups: null, dynamicTables: [], problems: [], arch: { modules: null, layers: [], problems: [] }, tests: { layers: null, problems: [] }, reqLinks: undefined };
   if (!existsSync(join(root, MAP))) return out;
   const m = readJson(root, MAP, '项目判断');
   if (!isObj(m)) bad(`项目判断的顶层该是对象：${MAP}`);
   if (m.version !== 1) bad(`项目判断的 version 只认 1，现在是 ${JSON.stringify(m.version)}：${MAP}`);
-  out.arch = readArchMap(m, STATUSES); out.tests = readTestMap(m, STATUSES);
+  out.arch = readArchMap(m, STATUSES); out.tests = readTestMap(m, STATUSES); out.reqLinks = m.reqLinks;
   const known = new Map(tables.map((n) => [n.toLowerCase(), n]));
   const problem = (where, text) => out.problems.push({ where, problem: text });
   const status = (where, v) => {
@@ -296,5 +296,5 @@ export function pendingList(root, model) {
     modules: arch.modules.length, missingModules: arch.modules.filter((x) => x.missing).length, archDoc: arch.archDoc !== null,
     maxModuleContextBytes: arch.modules.reduce((m, x) => Math.max(m, x.contextBytes), 0),
   };
-  return withBizGuidePending(withTestPending({ summary, tables, groups, doc, orphans, ...arch }, model, stored, stale), model, stored, stale); // 第五期：doc:test，再 doc:biz、doc:guide；没有那一份的原样交回
+  return withLinksPending(withBizGuidePending(withTestPending({ summary, tables, groups, doc, orphans, ...arch }, model, stored, stale), model, stored, stale), model); // 第五期：doc:test，再 doc:biz、doc:guide，再需求关联要看的；没有那一份的原样交回
 }

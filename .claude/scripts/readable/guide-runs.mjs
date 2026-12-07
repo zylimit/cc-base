@@ -6,16 +6,19 @@
 // 文件不在等于一条都没记。上手指南要配置里有 guides 这一项才有，这份也只在那时读（入口 pipeline.mjs 的 collect）。
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
-import { excerpt } from './model.mjs';
+import { EXCERPT_LEN } from './model.mjs';
 import { ConfigError } from './notes-store.mjs';
 import { readJson } from './config.mjs';
+import { cutWhole } from './sensitive.mjs';
 
 export const RUNS = 'docs/readable-src/runs.json';
 export const STEPS = ['env', 'run', 'test', 'change']; // REQ-DOC-009 的四件事，按这个先后：装好环境、跑起来、跑通测试、示范性的小改动
 const RESULTS = ['pass', 'fail'];
 const bad = (msg) => { throw new ConfigError(msg); };
 const isObj = (v) => v && typeof v === 'object' && !Array.isArray(v);
-const show = (v) => excerpt(JSON.stringify(v ?? null));
+// 说明里引写错的原值（A 节）：照 JSON 写，超过 80 个字的只引前 80 个字，截口不切开要隐去的字——隐去在页面上做，
+// 先截后隐去，截剩的半截地址或口令认不出、原样上了上手指南首页（同需求关联的标签，5.5 审查补清；sensitive.mjs 的 cutWhole）。
+const show = (v) => cutWhole(JSON.stringify(v ?? null), EXCERPT_LEN).text;
 
 // 真有的日子：YYYY-MM-DD，月 1～12，日不超过那个月的天数（闰年按公历：逢四闰、逢百不闰、逢四百又闰）。
 function realDay(s) {
@@ -39,6 +42,7 @@ function flaw(x) {
 
 // 返回 {runs, problems}：runs 四步各一项 {step, latest}，按 STEPS 的先后；latest 取 on 最晚的那条，同一天的取文件里靠后的，
 // 形状 {by, on, result, guide, note}（guide、note 没写的是 null，guide 是空串或全是空白的同没写）；这一步一条用得上的都没有时 latest 为 null。problems 按在文件里出现的先后。
+// guide 交出去的是去掉两头空白的（D 节「两头的空白不算」）：出页面（render/guide.mjs）与核对（check-biz-guide.mjs）都拿它与导读版本比，在这一处去，两边才一致。
 export function readRuns(root) {
   const problems = [], add = (where, problem) => problems.push({ where, problem }), latest = new Map();
   if (existsSync(join(root, RUNS))) {
@@ -50,7 +54,7 @@ export function readRuns(root) {
       const w = `guide[${i}]`, f = isObj(x) ? flaw(x) : [null, '该是对象'];
       if (f) return add(f[0] ? `${w}.${f[0]}` : w, `${f[1]}，这一条没用`);
       const cur = latest.get(x.step);
-      if (!cur || x.on >= cur.on) latest.set(x.step, { by: x.by, on: x.on, result: x.result, guide: x.guide?.trim() ? x.guide : null, note: x.note ?? null });
+      if (!cur || x.on >= cur.on) latest.set(x.step, { by: x.by, on: x.on, result: x.result, guide: x.guide?.trim() || null, note: x.note ?? null });
     });
   }
   return { runs: STEPS.map((step) => ({ step, latest: latest.get(step) ?? null })), problems };

@@ -11,14 +11,16 @@ import { extract as extractSpec, extractDocs } from './sources/md-blocks.mjs';
 import { extract as extractImports } from './sources/code-imports.mjs';
 import { extract as extractDesign } from './sources/design-docs.mjs';
 import { extract as extractTests } from './sources/tests-scan.mjs';
-import { extractBiz, extractGuide } from './sources/biz-guide.mjs';
+import { buildFiles, extractBiz, extractGuide } from './sources/biz-guide.mjs';
 import { globRe } from './arch-map.mjs';
 import { addRoutes } from './sources/code-routes.mjs';
-import { loadConfig, loadMap, bindNotes } from './notes.mjs';
+import { loadConfig, loadMap, bindNotes, STATUSES } from './notes.mjs';
 import { readRuns } from './guide-runs.mjs';
 import { guideVersion } from './notes-biz-guide.mjs';
 import { link } from './links.mjs';
 import { buildArch } from './links-arch.mjs';
+import { buildLinks, moduleReqs } from './links-req.mjs';
+import { reqIdOf } from './model-spec.mjs';
 import { renderDb } from './render/db.mjs';
 import { renderArch } from './render/arch.mjs';
 import { renderHome } from './render/layout.mjs';
@@ -26,6 +28,7 @@ import { renderSpec } from './render/spec.mjs';
 import { renderArchDocs } from './render/arch-docs.mjs';
 import { renderDesign } from './render/design.mjs';
 import { renderTest } from './render/test.mjs';
+import { linksView, renderLinks } from './render/req-links.mjs';
 import { renderBiz } from './render/biz.mjs';
 import { renderGuide } from './render/guide.mjs';
 
@@ -45,7 +48,7 @@ export function collect(root, cfg, skipped) {
   // 口径库 domain/ 的位置是框架定的，ignore 的判法同上一行；上手指南要配置里有 guides 这一项才有，人记的「照着跑过没有」（runs.json，归 notes 读）
   // 只在这时读，导读版本要等绑完说明才补得上。两样各自没有时是 null。
   const biz = extractBiz(root, spec, (rel) => ign.some((r) => r.test('domain/') || r.test(rel))), g = extractGuide(cfg, root);
-  const guide = g && { docs: g.docs, noteVersion: null, ...readRuns(root), codeRoots: g.codeRoots, buildFiles: g.buildFiles };
+  const guide = g && { docs: g.docs, noteVersion: null, ...readRuns(root), codeRoots: g.codeRoots, buildFiles: null }; // buildFiles 等测试设计取完再补（见下）
   const ddl = extractDdl(cfg, root, skipped);
   const map = loadMap(root, ddl.tables.map((t) => t.name));
   const scan = extractCode(cfg, root, codeFiles(root, cfg), [...ddl.tables, ...ddl.views].map((x) => x.name));
@@ -64,8 +67,15 @@ export function collect(root, cfg, skipped) {
   // 测试设计（第五期测试契约 A、B 节，2026-12-07 Task 5.3）：测试文件取自整个项目、不看配置的 ignore；分层取自 map.json 的 testLayers，
   // 没有就按目录分；需求编号只认上面需求规格里带 req: 锚点的块，规则有没有测试取自上面设计详述的事实、不另扫。一个测试文件都没有时是 null。
   const tests = extractTests(root, { map: map.tests, spec, designDocs: design.designDocs });
+  // 上手指南根目录下的构建与依赖文件名（git 仓库里只认 git 认的，2026-12-07 Task 5.5）放在测试设计之后取：两样读的是同一份索引，git 坏了时
+  // 先报测试设计那一次，报错与之前相同；占位先写在上面，事实里键的先后不变。
+  if (guide) guide.buildFiles = buildFiles(root);
+  // 需求关联（第五期契约 docs/readable-spec/phase5-links-contract.md A、B 节，2026-12-07 Task 5.5）：map.json 的 reqLinks 由 notes 原样交出，
+  // 对着上面的需求规格块与架构的模块逐条校验；数据存哪取架构模块的读写表、怎么验取测试设计的 byReq，不另扫。没有这一份时是 null，模块上不多 reqs。
+  const links = buildLinks(spec, arch, tests, map.reqLinks, STATUSES);
+  if (links) arch.modules = arch.modules.map((m) => ({ ...m, reqs: moduleReqs(links, m.id) }));
   const facts = { ...ddl, groups: linked.groups, usage: linked.usage, dynamic: linked.dynamic, ambiguous, codeTables: linked.codeTables, unscanned, mapProblems: map.problems, spec, archDocs, code, arch,
-    designDocs: design.designDocs, designOrphanTags: design.designOrphanTags, tests, biz, guide };
+    designDocs: design.designDocs, designOrphanTags: design.designOrphanTags, tests, biz, guide, links };
   const out = { ...facts, ...bindNotes(root, facts) };
   if (guide) guide.noteVersion = guideVersion(out.notes); // 导读的切片不含版本，先绑后补不动指纹
   return out;
@@ -85,6 +95,8 @@ export const loadFacts = (o) => collect(o.root, loadConfig(o.root), {});
 // 需求编号链到需求规格章页上那一块，哪一块在哪一章取自需求规格那一份交回的 perPage（经 specPages 传下去）。没有测试文件的一页不多、首页不变。
 // 有业务入门、上手指南的（第五期契约 docs/readable-spec/phase5-biz-guide-contract.md D 节，2026-12-07 Task 5.4）再出 biz/、guide/ 下的页面，
 // 首页清单里这两份排最前（REQ-DOC-010「读者先读它」）；规则与例外链回需求规格那一章的地址取需求规格那一份交回的 places。各自为 null 时一页不多、首页不变。
+// 有需求关联的（第五期需求关联契约 D 节，2026-12-07 Task 5.5）再出 links/ 下的那一页，首页清单里排在需求规格后面；架构的模块页多一行「实现的需求：」
+// （经 renderArch 的 reqsOf 传下去，所以 linksView 在出架构之前调），测试设计需求表的行多带 id（经 renderTest 的 rowIds）。没有这一份的一页不多、各页逐字节不变。
 export function pages(root, cfg, facts) {
   const page = { ...cfg, title: typeof cfg.title === 'string' && cfg.title ? cfg.title : basename(resolve(root)) };
   const at = process.env.READABLE_FAIL_AT, hasArch = facts.arch.modules.length > 0; // 架构的注入点（第三期契约 E 节）没有可下手的页时不许悄悄什么都不做
@@ -92,13 +104,15 @@ export function pages(root, cfg, facts) {
   if (at === 'arch-doc-render' && !(hasArch && facts.archDocs.length)) throw new Error(`READABLE_FAIL_AT=${at}：${hasArch ? '没配 archDocs' : '这个项目没有架构这一份'}，现有架构文档的页面不出，注入点没有可下手的地方`);
   const archDocs = hasArch ? renderArchDocs(facts.archDocs, { title: page.title }) : [];
   const design = renderDesign(facts, { title: page.title }); // 没有设计详述时是 null；算法设计的三个注入点没有可下手的地方也在里面报错
-  const arch = hasArch ? renderArch(facts, { title: page.title, docs: archDocs.map((d) => d.row), designOf: design?.ofModule ?? null }) : null;
+  const lv = linksView(facts); // 没有需求关联这一份时是 null；link-flip、link-module-drop 没有可下手的地方也在里面报错
+  const arch = hasArch ? renderArch(facts, { title: page.title, docs: archDocs.map((d) => d.row), designOf: design?.ofModule ?? null, reqsOf: lv ? lv.ofModule : null }) : null;
   const db = renderDb(facts, page, arch ? { moduleOf: arch.moduleOf } : {}), spec = facts.spec ? renderSpec(facts.spec, { title: db.title }) : null;
-  const test = renderTest(facts, { title: page.title, specPages: spec ? spec.stats.perPage : [] }); // 没有测试文件时是 null；两个注入点没有可下手的地方也在里面报错
+  const test = renderTest(facts, { title: page.title, specPages: spec ? spec.stats.perPage : [], rowIds: lv !== null }); // 没有测试文件时是 null；两个注入点没有可下手的地方也在里面报错
+  const links = lv && renderLinks(lv, { title: page.title, spec: facts.spec, specPages: spec ? spec.stats.perPage : [] });
   const biz = renderBiz(facts, { title: page.title, places: spec ? spec.places : null }), guide = renderGuide(facts, { title: page.title }); // 各自为 null；biz-rule-drop、guide-run-flip 没有可下手的地方也在里面报错
-  const docs = [...(biz ? [biz.entry] : []), ...(guide ? [guide.entry] : []), db.entry, ...(arch ? [arch.entry] : []), ...(design ? [design.entry] : []), ...(test ? [test.entry] : []), ...(spec ? [spec.entry] : [])];
-  return { db, spec, arch, archDocs, design, test, biz, guide, files: [renderHome(db.title, docs), ...(biz ? biz.files : []), ...(guide ? guide.files : []), ...db.files, ...(arch ? arch.files : []), ...archDocs.flatMap((d) => d.files),
-    ...(design ? design.files : []), ...(test ? test.files : []), ...(spec ? spec.files : [])] };
+  const docs = [...(biz ? [biz.entry] : []), ...(guide ? [guide.entry] : []), db.entry, ...(arch ? [arch.entry] : []), ...(design ? [design.entry] : []), ...(test ? [test.entry] : []), ...(spec ? [spec.entry] : []), ...(links ? [links.entry] : [])];
+  return { db, spec, arch, archDocs, design, test, biz, guide, links, files: [renderHome(db.title, docs), ...(biz ? biz.files : []), ...(guide ? guide.files : []), ...db.files, ...(arch ? arch.files : []), ...archDocs.flatMap((d) => d.files),
+    ...(design ? design.files : []), ...(test ? test.files : []), ...(spec ? spec.files : []), ...(links ? links.files : [])] };
 }
 
 // build 末尾报事实的几行（原在入口的 cmdBuild，第 0 步一起搬来）：数据库设计一行恒有；页面出完才有的那几行（几页、隐去几处）仍在入口。
@@ -125,5 +139,10 @@ export function tallies(cfg, facts) {
   const bizTally = b ? `业务入门：规则与例外 ${b.rules ? b.rules.blocks.length : 0} 块（${b.rules ? '取自需求规格' : facts.spec ? '需求规格里没有这一章' : '没配需求规格'}）`
     + `；口径库 ${b.domainDocs.length} 份、共 ${blocks(b.domainDocs)} 块` : null;
   const guideTally = gd ? `上手指南：现成的上手文档 ${gd.docs.length} 份、共 ${blocks(gd.docs)} 块；照着跑过的 ${ran} 步（四步里）、没跑过的 ${gd.runs.length - ran} 步、记录对不上的 ${gd.problems.length} 条` : null;
-  return { tally, archTally, testTally, bizTally, guideTally };
+  // 需求关联（第五期契约 B 节，Task 5.5）一行，links 为 null 时不出：没有这一份的项目报数与之前逐字相同。人已确认、AI 提议只数现行的，
+  // 待复核、未关联照 state 数，四个数加起来等于要列的条数。
+  const lk = facts.links, cnt = (f) => lk.items.filter(f).length, cur = (s) => cnt((x) => x.state === 'current' && x.status === s);
+  const linksTally = lk ? `需求关联：要列的需求 ${lk.items.length} 条（带编号 ${cnt((x) => reqIdOf(x.req) !== null)} 条）；人已确认 ${cur('confirmed')} 条、AI 提议 ${cur('proposed')} 条`
+    + `、待复核 ${cnt((x) => x.state === 'review')} 条、未关联 ${cnt((x) => x.state === 'unlinked')} 条；对不上的 ${lk.problems.length} 条` : null;
+  return { tally, archTally, testTally, bizTally, guideTally, linksTally };
 }
