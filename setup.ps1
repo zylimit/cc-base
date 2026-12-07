@@ -15,6 +15,9 @@
 #      pure PowerShell box that string is run by PowerShell - where the Git Bash spelling "$CLAUDE_PROJECT_DIR"
 #      expands to nothing. Hence the $env: spelling.
 #      Also cleaned up: hook files and hook commands an older .sh/.ps1 install of this framework left behind.
+#      An existing settings.json is merged, not replaced (-Force replaces it): framework hook entries go back to the
+#      event and group matcher the template registers them at and take the template's fields, missing ones are
+#      appended, user entries stay as they are. -DryRun plans it by running those same steps on a temp copy.
 [CmdletBinding()]
 param(
   [string]$Target = '.',
@@ -427,20 +430,6 @@ if ($WithHarness -and (Test-Path (Join-Path $srcClaude 'harness/ext'))) {
 
 Write-OptionalManifest
 
-# -DryRun stops here. The three files the copy loop does not own get planned too: settings.json is
-# rewritten hook by hook so an existing one always counts as an update, the other two are plain copies.
-if ($DryRun) {
-  foreach ($rel in @('settings.json', 'FRAMEWORK-MANIFEST.txt', 'feedback/FEEDBACK-INDEX.md')) {
-    if (Test-Path (Join-Path $targetClaude $rel)) {
-      # FEEDBACK-INDEX.md is created only when missing and never touched afterwards, so it plans as skip.
-      if ($rel -eq 'feedback/FEEDBACK-INDEX.md') { Add-Plan 'skip' $rel } else { Add-Plan 'update' $rel }
-    } else { Add-Plan 'create' $rel }
-  }
-  Write-Output ('dry-run: create={0} update={1} conflict={2} skip={3} (conflict would land <file>.framework-new)' -f `
-      $script:plan['create'], $script:plan['update'], $script:plan['conflict'], $script:plan['skip'])
-  exit 0
-}
-
 # 3. Hook commands are taken as they ship - exec form, node runs the .mjs directly (see the header note).
 #    Two things still happen here.
 #    a) statusLine has no exec form; on a pure PowerShell box the string is run by PowerShell, so the project-dir
@@ -454,8 +443,9 @@ if ($src.PSObject.Properties['statusLine'] -and $src.statusLine.command) {
 #    b) drop hook files an older install of this framework left in the target: .claude/hooks/<name>.sh|.ps1 plus
 #       the lib-*.sh / lib-*.ps1 helpers next to them. The framework no longer ships any of them, so copying
 #       alone would leave them lying around forever and doctor.sh / gate-audit.sh would keep counting them.
+#       Not under -DryRun, which writes nothing (its plan is made further down, after the settings helpers).
 $targetHooks = Join-Path $targetClaude 'hooks'
-if (Test-Path $targetHooks) {
+if (-not $DryRun -and (Test-Path $targetHooks)) {
   $stale = @(Get-ChildItem $targetHooks -File -ErrorAction SilentlyContinue | Where-Object { $_.Extension -eq '.sh' -or $_.Extension -eq '.ps1' })
   foreach ($f in $stale) { Remove-Item $f.FullName -Force -ErrorAction SilentlyContinue }
   if ($stale.Count -gt 0) { Write-Host "[ok] removed $($stale.Count) legacy .sh/.ps1 hook file(s) from the target" }
@@ -468,16 +458,23 @@ if (Test-Path $targetHooks) {
 # exec-form duplicate. Anything else is keyed by command plus its args: exec form puts the literal "node" in
 # .command, so keying on .command alone would judge every incoming hook "already present"; a user's own "same script
 # plus extra args" entry lands here too and must not swallow the framework one.
-function Get-HookId($h) {
+function Get-HookName($h) {
+  if ($null -eq $h) { return $null }
   $hasArgs = $h.PSObject.Properties['args'] -ne $null
   if ($hasArgs) {
     $argv = @($h.args)
     if (([string]$h.command -ceq 'node') -and $argv.Count -eq 1 -and ([string]$argv[0] -cmatch '^\$\{CLAUDE_PROJECT_DIR\}/\.claude/hooks/([A-Za-z0-9_-]+)\.mjs$')) {
-      return 'hook:' + $Matches[1]
+      return $Matches[1]
     }
   } elseif ([string]$h.command -cmatch '^node \.claude/hooks/([A-Za-z0-9_-]+)\.mjs$') {
-    return 'hook:' + $Matches[1]
+    return $Matches[1]
   }
+  return $null
+}
+
+function Get-HookId($h) {
+  $name = Get-HookName $h
+  if ($name) { return 'hook:' + $name }
   $id = [string]$h.command
   if ($h.PSObject.Properties['args'] -and $h.args) {
     $id += ' ' + ((@($h.args) | ForEach-Object { [string]$_ }) -join ' ')
@@ -530,34 +527,141 @@ function Remove-LegacyHooks($obj) {
   }
 }
 
-# No -HookForm given: keep the form the target already has. The merge below writes new entries in exec form, so
-# probing afterwards would always read mixed - it has to happen first. mixed goes to string (one form after the
-# install beats a mix); none / exec / unreadable go to exec, and an unreadable one says so.
-if (-not $HookForm) {
-  $HookForm = 'exec'
-  $hookFormTool = Join-Path $targetClaude 'scripts/hook-form.mjs'
-  if ((Test-Path $targetSettings) -and -not $Force -and (Get-Command node -ErrorAction SilentlyContinue) -and (Test-Path $hookFormTool)) {
-    $found = (& node $hookFormTool --check --file $targetSettings 2>$null | Out-String).Trim()
-    switch ($found) {
-      'string' { $HookForm = 'string' }
-      'mixed' {
-        $HookForm = 'string'
-        Write-Host 'setup: target settings.json hook form is mixed (exec and string together); converting to string after the install.'
+# --- Framework hooks follow the template (same rules as settings_merge_jq in setup.sh) ---
+# A framework entry is one Get-HookName recognizes and whose name the template registers; everything else is a user
+# entry and stays put, together with its group's matcher. A framework entry at a position - event plus its group's
+# matcher - where the template does not register it is taken out of its group (a group or event emptied that way
+# goes, one that was empty to begin with stays); the append step then finds it missing and puts it back as a new group
+# at the end of the template's event, with the template's matcher. An entry at a template position takes the template
+# entry's keys other than command / args (keys the template lacks go, equal values and the key order stay); command /
+# args belong to the hook-form.mjs step. Why: tdd-gate's matcher went from Agent to Agent|Task in the template, and an
+# upgrade that only appended missing names left older projects on the old matcher for good (2026-11-06).
+
+# The property named exactly $name: PowerShell member lookup ignores case, JSON keys do not.
+function Find-Prop($o, [string]$name) {
+  if ($null -eq $o) { return $null }
+  foreach ($p in $o.PSObject.Properties) { if ($p.Name -ceq $name) { return $p } }
+  return $null
+}
+
+# Canonical text of a parsed JSON value for "same JSON?" checks: object keys in ordinal order, arrays in their own
+# order, no layout. Two settings that differ only in formatting or key order give the same text.
+function Get-JsonCanon($v) {
+  if ($null -eq $v) { return 'null' }
+  if ($v -is [string]) { return (ConvertTo-Json -InputObject $v -Compress) }
+  if ($v -is [bool]) { if ($v) { return 'true' } else { return 'false' } }
+  if ($v -is [System.Management.Automation.PSCustomObject]) {
+    [string[]]$keys = @($v.PSObject.Properties | ForEach-Object { $_.Name })
+    [Array]::Sort($keys, [StringComparer]::Ordinal)
+    $parts = @(foreach ($k in $keys) { (ConvertTo-Json -InputObject $k -Compress) + ':' + (Get-JsonCanon (Find-Prop $v $k).Value) })
+    return '{' + ($parts -join ',') + '}'
+  }
+  if ($v -is [System.Collections.IEnumerable]) {
+    $parts = @(foreach ($i in $v) { Get-JsonCanon $i })
+    return '[' + ($parts -join ',') + ']'
+  }
+  return [string]::Format([System.Globalization.CultureInfo]::InvariantCulture, '{0}', $v)
+}
+
+# Position of a hook entry: its event plus its group's matcher. A missing matcher is a value of its own - neither ""
+# nor "*" equals it - and matchers compare case-sensitively, by their JSON text.
+function Get-PosKey([string]$ev, $g) {
+  $mp = Find-Prop $g 'matcher'
+  if ($null -eq $mp) { return $ev + "`n-" }
+  return $ev + "`nm" + (Get-JsonCanon $mp.Value)
+}
+
+# Every framework hook the template registers, one item per registration: name, position, the template entry.
+function Get-TemplateHooks($srcObj) {
+  $list = @()
+  $hp = Find-Prop $srcObj 'hooks'
+  if ($null -eq $hp -or -not ($hp.Value -is [System.Management.Automation.PSCustomObject])) { return $list }
+  foreach ($ev in $hp.Value.PSObject.Properties) {
+    foreach ($g in @($ev.Value)) {
+      $gh = Find-Prop $g 'hooks'
+      if ($null -eq $gh) { continue }
+      $pos = Get-PosKey $ev.Name $g
+      foreach ($h in @($gh.Value)) {
+        $n = Get-HookName $h
+        if ($n) { $list += ,([pscustomobject]@{ name = $n; pos = $pos; h = $h }) }
       }
-      { $_ -in 'exec', 'none' } { }
-      default { Write-Host 'setup: could not read the hook form of the target settings.json; treating it as exec.' }
     }
+  }
+  return $list
+}
+
+# One framework entry at a template position takes that template entry's fields (see above). True if it changed.
+function Sync-HookFields($h, $t) {
+  $changed = $false
+  foreach ($p in @($h.PSObject.Properties)) {
+    if ($p.Name -ceq 'command' -or $p.Name -ceq 'args') { continue }
+    $tp = Find-Prop $t $p.Name
+    if ($null -eq $tp) {
+      $h.PSObject.Properties.Remove($p.Name)
+      $changed = $true
+    } elseif ((Get-JsonCanon $p.Value) -cne (Get-JsonCanon $tp.Value)) {
+      $h.($p.Name) = $tp.Value
+      $changed = $true
+    }
+  }
+  foreach ($tp in @($t.PSObject.Properties)) {
+    if ($tp.Name -ceq 'command' -or $tp.Name -ceq 'args') { continue }
+    if ($null -eq (Find-Prop $h $tp.Name)) {
+      $h | Add-Member -NotePropertyName $tp.Name -NotePropertyValue $tp.Value
+      $changed = $true
+    }
+  }
+  return $changed
+}
+
+# Sync the framework entries of $tgt in place against $reg (from Get-TemplateHooks); the name of every entry taken out
+# or rewritten goes into $named - one taken out and not put back because another copy already sits at a template
+# position counts too.
+function Sync-FrameworkHooks($tgt, $reg, $named) {
+  $hp = Find-Prop $tgt 'hooks'
+  if ($null -eq $hp -or -not ($hp.Value -is [System.Management.Automation.PSCustomObject])) { return }
+  $hooksObj = $hp.Value
+  foreach ($ev in @($hooksObj.PSObject.Properties)) {
+    if (-not ($ev.Value -is [System.Array]) -or @($ev.Value).Count -eq 0) { continue }
+    $groups = @()
+    foreach ($g in @($ev.Value)) {
+      $gh = Find-Prop $g 'hooks'
+      $ghv = $null
+      if ($null -ne $gh) { $ghv = $gh.Value }
+      if (-not ($ghv -is [System.Array]) -or @($ghv).Count -eq 0) {
+        $groups += ,$g
+        continue
+      }
+      $pos = Get-PosKey $ev.Name $g
+      $kept = @()
+      foreach ($h in @($gh.Value)) {
+        $n = Get-HookName $h
+        $at = @($reg | Where-Object { $_.name -ceq $n })
+        if (-not $n -or $at.Count -eq 0) { $kept += ,$h; continue }
+        $at = @($at | Where-Object { $_.pos -ceq $pos })
+        if ($at.Count -eq 0) { [void]$named.Add($n); continue }
+        if (Sync-HookFields $h $at[0].h) { [void]$named.Add($n) }
+        $kept += ,$h
+      }
+      if ($kept.Count -gt 0) {
+        $g.($gh.Name) = $kept
+        $groups += ,$g
+      }
+    }
+    if ($groups.Count -eq 0) { $hooksObj.PSObject.Properties.Remove($ev.Name) } else { $hooksObj.($ev.Name) = $groups }
   }
 }
 
-if ((Test-Path $targetSettings) -and -not $Force) {
-  # 4. target already has settings.json: strip legacy .sh/.ps1 hook entries, then only append the exec-form hook
-  #    commands not present yet, leaving other user config untouched.
-  $tgt = Get-Content $targetSettings -Raw | ConvertFrom-Json
+# The merged settings for a target that already has settings.json (step 4 below), shared by the install and the
+# -DryRun plan: legacy .sh/.ps1 entries out, framework entries synced to the template, then the exec-form hook
+# commands not present yet appended; the user's own entries and other config stay untouched. Names go into $named.
+function Get-MergedSettings($srcObj, [string]$path, $named) {
+  $tgt = Get-Content $path -Raw | ConvertFrom-Json
   Remove-LegacyHooks $tgt
+  Sync-FrameworkHooks $tgt @(Get-TemplateHooks $srcObj) $named
   $existing = Get-AllCommands $tgt
   if (-not $tgt.hooks) { $tgt | Add-Member -NotePropertyName hooks -NotePropertyValue ([pscustomobject]@{}) -Force }
-  foreach ($event in $src.hooks.PSObject.Properties) {
+  foreach ($event in $srcObj.hooks.PSObject.Properties) {
     foreach ($group in $event.Value) {
       $newHooks = @($group.hooks | Where-Object { $_.command -and ($existing -notcontains (Get-HookId $_)) })
       if ($newHooks.Count -gt 0) {
@@ -572,13 +676,91 @@ if ((Test-Path $targetSettings) -and -not $Force) {
     }
   }
   # Adopt the framework statusLine only when the target has none (never clobber a user statusline)
-  if ($src.PSObject.Properties['statusLine'] -and -not $tgt.PSObject.Properties['statusLine']) {
-    $tgt | Add-Member -NotePropertyName statusLine -NotePropertyValue $src.statusLine
+  if ($srcObj.PSObject.Properties['statusLine'] -and -not $tgt.PSObject.Properties['statusLine']) {
+    $tgt | Add-Member -NotePropertyName statusLine -NotePropertyValue $srcObj.statusLine
   }
+  return $tgt
+}
+
+# No -HookForm given: keep the form the target already has. The merge below writes new entries in exec form, so
+# probing afterwards would always read mixed - it has to happen first. mixed goes to string (one form after the
+# install beats a mix); none / exec / unreadable go to exec, and an unreadable one says so.
+# -DryRun decides it the same way (the settings.json plan converts to it), but probes with the source's hook-form.mjs:
+# the target still holds the old copy then, while an install has just copied the new one over it.
+if (-not $HookForm) {
+  $HookForm = 'exec'
+  $hookFormTool = Join-Path $targetClaude 'scripts/hook-form.mjs'
+  if ($DryRun) { $hookFormTool = Join-Path $srcClaude 'scripts/hook-form.mjs' }
+  if ((Test-Path $targetSettings) -and -not $Force -and (Get-Command node -ErrorAction SilentlyContinue) -and (Test-Path $hookFormTool)) {
+    $found = (& node $hookFormTool --check --file $targetSettings 2>$null | Out-String).Trim()
+    switch ($found) {
+      'string' { $HookForm = 'string' }
+      'mixed' {
+        $HookForm = 'string'
+        Write-Host 'setup: target settings.json hook form is mixed (exec and string together); converting to string after the install.'
+      }
+      { $_ -in 'exec', 'none' } { }
+      default { Write-Host 'setup: could not read the hook form of the target settings.json; treating it as exec.' }
+    }
+  }
+}
+
+# -DryRun stops here. The three files the copy loop does not own get planned too. settings.json: missing plans as
+# create; an existing one goes through every step the install would take - Get-MergedSettings (with -Force: the source
+# wholesale), then hook-form.mjs to $HookForm when node is there - on a copy in the temp directory, and is compared
+# with what is there as JSON (layout and key order ignored, arrays in order): same is skip, different is update. The
+# target still has the old hook-form.mjs at this point and the install runs the freshly copied one, so the source's
+# copy is used. FRAMEWORK-MANIFEST.txt is a plain copy and is judged by content, like plan_pair in setup.sh.
+if ($DryRun) {
+  if (Test-Path $targetSettings) {
+    $planNamed = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+    if ($Force) { $planSettings = $src } else { $planSettings = Get-MergedSettings $src $targetSettings $planNamed }
+    $planFile = [System.IO.Path]::GetTempFileName()
+    try {
+      $planSettings | ConvertTo-Json -Depth 20 | Set-Content $planFile -Encoding UTF8
+      if (Get-Command node -ErrorAction SilentlyContinue) {
+        & node (Join-Path $srcClaude 'scripts/hook-form.mjs') --to $HookForm --file $planFile | Out-Null
+        if ($LASTEXITCODE -ne 0) { throw "dry-run: hook-form.mjs --to $HookForm failed (exit $LASTEXITCODE) on the planned settings.json" }
+      }
+      $planAfter = Get-JsonCanon (Get-Content $planFile -Raw | ConvertFrom-Json)
+      $planBefore = Get-JsonCanon (Get-Content $targetSettings -Raw | ConvertFrom-Json)
+    } finally {
+      Remove-Item $planFile -Force -ErrorAction Continue
+    }
+    if ($planAfter -ceq $planBefore) { Add-Plan 'skip' 'settings.json' } else { Add-Plan 'update' 'settings.json' }
+  } else { Add-Plan 'create' 'settings.json' }
+  $srcManifest = Join-Path $srcClaude 'FRAMEWORK-MANIFEST.txt'
+  if (Test-Path $srcManifest) {
+    $tgtManifest = Join-Path $targetClaude 'FRAMEWORK-MANIFEST.txt'
+    if (-not (Test-Path $tgtManifest)) { Add-Plan 'create' 'FRAMEWORK-MANIFEST.txt' }
+    elseif (Test-FilesEqual $srcManifest $tgtManifest) { Add-Plan 'skip' 'FRAMEWORK-MANIFEST.txt' }
+    else { Add-Plan 'update' 'FRAMEWORK-MANIFEST.txt' }
+  }
+  # FEEDBACK-INDEX.md is created only when missing and never touched afterwards, so an existing one plans as skip.
+  if (Test-Path (Join-Path $targetClaude 'feedback/FEEDBACK-INDEX.md')) { Add-Plan 'skip' 'feedback/FEEDBACK-INDEX.md' }
+  else { Add-Plan 'create' 'feedback/FEEDBACK-INDEX.md' }
+  Write-Output ('dry-run: create={0} update={1} conflict={2} skip={3} (conflict would land <file>.framework-new)' -f `
+      $script:plan['create'], $script:plan['update'], $script:plan['conflict'], $script:plan['skip'])
+  exit 0
+}
+
+if ((Test-Path $targetSettings) -and -not $Force) {
+  # 4. target already has settings.json: Get-MergedSettings above strips legacy .sh/.ps1 hook entries, syncs the
+  #    framework entries to the template and appends the exec-form hook commands not present yet, leaving the user's
+  #    own entries and other config untouched.
+  $synced = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+  $tgt = Get-MergedSettings $src $targetSettings $synced
   Copy-Item $targetSettings "$targetSettings.bak" -Force
   Write-Host "backup: $targetSettings.bak"
   $tgt | ConvertTo-Json -Depth 20 | Set-Content $targetSettings -Encoding UTF8
   Register-Write 'settings.json'
+  # Name every framework hook moved or rewritten, ordinal order. stderr on purpose: under pwsh -File, Write-Host lands
+  # on stdout. -DryRun never gets here, so a plan never prints this line.
+  if ($synced.Count -gt 0) {
+    [string[]]$syncedNames = @($synced)
+    [Array]::Sort($syncedNames, [StringComparer]::Ordinal)
+    [Console]::Error.WriteLine('setup: settings.json synced framework hooks to the template: ' + ($syncedNames -join ', '))
+  }
 } else {
   if ((Test-Path $targetSettings) -and $Force) {
     Copy-Item $targetSettings "$targetSettings.bak" -Force

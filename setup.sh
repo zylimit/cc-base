@@ -2,9 +2,10 @@
 # setup.sh — 把 cc-base 框架资产注入式安装到 target 项目（Mac/Linux）。
 # 用法：./setup.sh [--dry-run] [target_dir]    不给 target 默认当前目录 "."
 # 流程：逐段校验 target 路径 → 上独占锁 + 落维护标记 → 复制 .claude 框架文件（跳过运行时产物）→
-#   settings.json 合并（有 jq 自动 merge；无 jq 降级：新 target 直接复制，已有
-#   settings 备份 .bak + 打印手工合并指引，不静默覆盖）→ 备份 .bak → 清标记与锁。
-# --dry-run：一个字节都不写，只把 create / update / conflict / skip 四类计划打到 stdout。
+#   settings.json 合并（有 jq 自动 merge：框架 hook 的位置与字段跟模板、缺的补上，用户条目不动；无 jq 降级：
+#   新 target 直接复制，已有 settings 备份 .bak + 打印手工合并指引，不静默覆盖）→ 备份 .bak → 清标记与锁。
+# --dry-run：一个字节都不写，只把 create / update / conflict / skip 四类计划打到 stdout。settings.json 那一项
+#   按真装的每一步在临时副本上算一遍、与现状按 JSON 比，不拿模板与目标逐字节比。
 # --hook-form exec|string：settings.json 里框架 hook 的注册形态。不传时沿用目标已有的形态（目标没有 settings
 #   或读不出就是 exec：不经 shell、三平台逐字相同）；显式传了以它为准。
 #   string 是给 Cursor 的（它不认 args 键）：装完 merge + fix-platform 之后跑 hook-form.mjs --to string。
@@ -136,8 +137,9 @@ plan_note() {
   return 0
 }
 
-# 目标已有该文件时按内容分 update/skip，没有就是 create（settings.json 走 merge、MANIFEST、
-# feedback INDEX 这三个不归 copy_claude_tree 管，dry-run 里不能凭空少报）。
+# 目标已有该文件时按内容分 update/skip，没有就是 create。settings.json、MANIFEST、feedback INDEX 这三个
+# 不归 copy_claude_tree 管，dry-run 里不能凭空少报：MANIFEST 是整份复制，用这个；settings.json 是合并出来的，
+# 拿模板与目标逐字节比会把「装完一字不差」也报成 update，计划由 plan_settings 算；INDEX 只在没有时才建。
 plan_pair() {
   if [ ! -e "$2" ]; then
     plan_note create "$3"
@@ -476,7 +478,7 @@ copy_claude_tree() {
 }
 
 merge_settings() {
-  local src=$1 dest=$2 tmp
+  local src=$1 dest=$2 tmp named
   mkdir -p "$(dirname "$dest")" || die "无法创建 settings 目录"
   if [ ! -f "$dest" ]; then
     copy_file "$src" "$dest"
@@ -489,21 +491,43 @@ merge_settings() {
     printf 'backup: %s.bak\n' "$dest"
     printf 'setup: 本机无 jq，settings.json 未自动合并（保留你原有的 %s）。\n' "$dest" >&2
     printf 'setup: 请手工把框架 settings.json 里的 hooks 合并进去（来源：%s），\n' "$src" >&2
-    printf 'setup: 要点：把 source 各 event 下的 hook command 追加到 target 同名 event，已有的不重复加。\n' >&2
+    printf 'setup: 要点：框架 hook（指向 .claude/hooks/<名>.mjs、名字在模板里注册了的）挪到模板注册它的事件与 matcher 下，\n' >&2
+    printf 'setup:       command / args 以外的字段照模板改；模板有、这里没有的补上；你自己的条目连同所在组的 matcher 不动。\n' >&2
     return
   fi
-  # target 已有 settings.json：先清掉老版本装的 shell 形态 hook command（.sh / .ps1 都算），再追加
-  # target 尚无的 exec form command，不动用户其他配置。老安装升级上来后旧形态不再残留报错。
-  # 判定「历史残留」只认框架形态：command 或 args 任一项指向 .claude/hooks/<name>.sh|.ps1——
-  # 只认这条路径，不误伤用户自定义 command。
-  # 去重键：只有逐字命中两种框架模板之一的条目才按 hook 名（口径同 hook-form.mjs 的 classify）——exec form
-  # 是 command 为 node、args 恰好一个元素且等于 ${CLAUDE_PROJECT_DIR}/.claude/hooks/<name>.mjs，string form 是
-  # 无 args 键、command 等于 node .claude/hooks/<name>.mjs。两种形态指同一个文件就算同一条，升级一个已是
-  # string form 的目标才不会再合进一份 exec form 的重复。其余条目按 command + args 整体：exec form 下 command
-  # 都是字面 node，只比 command 会把它们全判成「已存在」；用户自己写的「同一脚本 + 额外参数」也落在这里，
-  # 不会被记成框架那条而吃掉框架条目。
+  # target 已有 settings.json：怎么合并见 settings_merge_jq 头上，这里只管落盘、记账、点名。
   tmp=$(mktemp) || die "无法创建临时文件"
-  jq -s '
+  settings_merge_jq settings "$dest" "$src" >"$tmp" || { rm -f "$tmp"; die "无法合并 settings.json"; }
+  named=$(settings_merge_jq named "$dest" "$src") || { rm -f "$tmp"; die "无法合并 settings.json"; }
+  mv "$tmp" "$dest" || { rm -f "$tmp"; die "无法更新 settings.json"; }
+  note_write "$dest"
+  # 真装点名：按模板挪走或改了字段的框架 hook（拿走后别处已有一条在对的位置、没补回的也算），没有就不打。
+  # dry-run 不走这里，不点名。
+  [ -z "$named" ] || printf 'setup: settings.json 按模板同步了框架 hook：%s\n' "$named" >&2
+}
+
+# settings.json 合并的 jq 程序，真装（merge_settings）与 dry-run 的计划（simulate_settings）共用这一份。
+# $1 要哪样：settings 打合并后的整份 JSON；named 打这次按模板挪走或改了字段的框架 hook 名（去重、按字节序、
+# 顿号隔开，没有就是空行）。$2 目标 settings.json，$3 源（模板）。
+# 三步：先清掉老版本装的 shell 形态 hook command（.sh / .ps1 都算），再让框架条目跟模板，最后追加 target 尚无的
+# exec form command，不动用户其他配置。老安装升级上来后旧形态不再残留报错。
+# 判定「历史残留」只认框架形态：command 或 args 任一项指向 .claude/hooks/<name>.sh|.ps1——
+# 只认这条路径，不误伤用户自定义 command。
+# 跟模板（#129）：认得出 hook 名（口径同下面的去重键）、且这个名字模板里注册了的才是框架条目，其余都是用户条目，
+# 连同所在组的 matcher 一概不动。框架条目所在的位置（事件 + 所在组的 matcher）不是模板注册它的任何一处，就从
+# 原来的组里拿走——拿空的组、拿空的事件删掉，本来就空的不动；拿走的在 $existing 里就缺了，由补缺那一步补回：
+# 追加到模板那个事件的末尾、自成一组、matcher 取模板值。位置对的，command 与 args 以外的键取模板那一条的值，
+# 模板没有的删掉，相同的不动、键序不乱；command 与 args 归形态那一步（hook-form.mjs）管。由来：tdd-gate 的
+# matcher 在模板里从 Agent 改成 Agent|Task，老项目按 hook 名认出「已经有了」整条跳过，装完一字不差，Cursor
+# 下静默失效（2026-11-06）——只补缺不对齐，模板里已有 hook 的任何改动都到不了老项目。
+# 去重键：只有逐字命中两种框架模板之一的条目才按 hook 名（口径同 hook-form.mjs 的 classify）——exec form
+# 是 command 为 node、args 恰好一个元素且等于 ${CLAUDE_PROJECT_DIR}/.claude/hooks/<name>.mjs，string form 是
+# 无 args 键、command 等于 node .claude/hooks/<name>.mjs。两种形态指同一个文件就算同一条，升级一个已是
+# string form 的目标才不会再合进一份 exec form 的重复。其余条目按 command + args 整体：exec form 下 command
+# 都是字面 node，只比 command 会把它们全判成「已存在」；用户自己写的「同一脚本 + 额外参数」也落在这里，
+# 不会被记成框架那条而吃掉框架条目。
+settings_merge_jq() {
+  jq -r -s --arg want "$1" '
     def is_legacy_hook:
       ([(.command // "")] + ((.args // []) | map(tostring)))
       | any(test("\\.claude[/\\\\]hooks[/\\\\][A-Za-z0-9_-]+\\.(sh|ps1)"));
@@ -522,9 +546,52 @@ merge_settings() {
       | if $n then "hook:" + $n
         else (.command // "") + " " + (((.args // []) | map(tostring)) | join(" ")) end;
     def commands: [.. | objects | select((.command? // "") != "") | hook_id] | unique;
+    # 位置 = 事件 + 所在组的 matcher：没写 matcher 记 []、写了记 [原值]。"" 与 "*" 都不等于没写，比较区分大小写
+    def position($e): [$e, (if has("matcher") then [.matcher] else [] end)];
+    # 模板里注册的框架 hook，一处一条 {n: 名字, p: 位置, h: 模板那一条}；同一个名字注册在几处就有几条
+    def registry:
+      [(.hooks // {}) | objects | to_entries[] | .key as $e | .value | arrays | .[] | objects
+        | position($e) as $p | .hooks | arrays | .[] | objects
+        | hook_name as $n | select($n != null) | {n: $n, p: $p, h: .}];
+    def placed($reg; $n; $p): [$reg[] | select(.n == $n and .p == $p) | .h];
+    # 字段跟模板：command 与 args 以外的键取模板那一条的值，模板没有的删掉；已有的键原位改值，键序不动
+    def follow_fields($t):
+      reduce (keys_unsorted[] | select(. != "command" and . != "args")) as $k (.;
+        if ($t | has($k)) then .[$k] = $t[$k] else del(.[$k]) end)
+      | reduce ($t | keys_unsorted[] | select(. != "command" and . != "args")) as $k (.;
+          if has($k) then . else .[$k] = $t[$k] end);
+    # 框架条目跟模板，出 {s: 同步后的 settings, named: 拿走或改了字段的框架 hook 名（去重、字节序）}
+    def sync_framework($reg):
+      ($reg | map(.n)) as $names
+      | [(.hooks // {}) | objects | to_entries[] | .key as $e | .value | arrays | .[] | objects
+          | position($e) as $p | .hooks | arrays | .[] | objects
+          | hook_name as $n | select($n != null and ($names | index($n)) != null)
+          | placed($reg; $n; $p) as $at
+          | if ($at | length) == 0 then $n elif follow_fields($at[0]) != . then $n else empty end] as $named
+      | if (.hooks | type) == "object" then
+          .hooks |= with_entries(.key as $e
+            | if (.value | type) == "array" and (.value | length) > 0 then
+                (.value |= map(
+                  if type == "object" and (.hooks | type) == "array" and (.hooks | length) > 0 then
+                    position($e) as $p
+                    | (.hooks |= map(
+                        if type == "object" then
+                          hook_name as $n
+                          | if $n == null or ($names | index($n)) == null then .
+                            else placed($reg; $n; $p) as $at
+                              | if ($at | length) == 0 then empty else follow_fields($at[0]) end
+                            end
+                        else . end))
+                    | select((.hooks | length) > 0)
+                  else . end))
+                | select((.value | length) > 0)
+              else . end)
+        else . end
+      | {s: ., named: ($named | unique)};
     .[0] as $tgt0
     | .[1] as $source
-    | ($tgt0 | clean_legacy) as $target
+    | ($tgt0 | clean_legacy | sync_framework($source | registry)) as $synced
+    | $synced.s as $target
     | ($target | commands) as $existing
     | reduce (($source.hooks // {}) | keys_unsorted[]) as $event ($target;
         reduce (($source.hooks[$event] // [])[]) as $group (.;
@@ -539,9 +606,85 @@ merge_settings() {
         )
       )
     | if (has("statusLine") | not) and ($source | has("statusLine")) then .statusLine = $source.statusLine else . end
-  ' "$dest" "$src" >"$tmp" || { rm -f "$tmp"; die "无法合并 settings.json"; }
-  mv "$tmp" "$dest" || { rm -f "$tmp"; die "无法更新 settings.json"; }
-  note_write "$dest"
+    | if $want == "named" then $synced.named | join("、") else . end
+  ' "$2" "$3"
+}
+
+# dry-run 里 settings.json 的计划：目标没有报 create；有的话把真装会走的每一步在 mktemp 的副本上走一遍，与现状
+# 按 JSON 比，相同报 skip、不同报 update。步骤与真装同序：合并（没 jq 真装不合并，这里也不合并）→ fix-platform.sh
+# 归一状态行（没 python3 跳过）→ 转成 HOOK_FORM（没 node 跳过）。目标里这两个脚本还是旧版，真装跑的是刚拷进去的
+# 新版，所以都用源里那一份。目标一个字节不动，也不进写入记账。
+plan_settings() {
+  local sd=$1 dest=$2 tmpd verdict
+  if [ ! -e "$dest" ]; then
+    plan_note create ".claude/settings.json"
+    return 0
+  fi
+  # 没 jq：真装不合并，只备份、留原文件、打手工合并要点。计划照样按真装的每一步算（不合并），这里只把这件事说出来
+  command -v jq >/dev/null 2>&1 \
+    || printf 'setup: dry-run：本机无 jq，真装时 settings.json 不会自动合并，只备份 .bak、留着原文件并给出手工合并要点。\n' >&2
+  tmpd=$(mktemp -d) || die "dry-run：无法创建临时目录（算 settings.json 的计划要用）"
+  verdict=$(simulate_settings "$sd" "$dest" "$tmpd")
+  rm -rf "$tmpd"
+  case "$verdict" in
+    skip|update) plan_note "$verdict" ".claude/settings.json" ;;
+    *) die "dry-run：算不出 settings.json 的计划（原因见上一行）" ;;
+  esac
+}
+
+# plan_settings 的计算部分，只在 $3（mktemp 出来的目录）里写；算成了打 skip 或 update，哪一步失败就在 stderr
+# 说清、什么也不打（它跑在命令替换里，die 退不出主进程，由 plan_settings 收拾临时目录后再停）。
+simulate_settings() {
+  local sd=$1 dest=$2 tmpd=$3 sim="$3/.claude/settings.json" rc=0
+  mkdir -p "$tmpd/.claude" && cp "$dest" "$sim" \
+    || { printf 'setup: dry-run 无法把 settings.json 复制到 %s\n' "$tmpd" >&2; return 1; }
+  if command -v jq >/dev/null 2>&1; then
+    { settings_merge_jq settings "$sim" "$sd/.claude/settings.json" >"$sim.new" && mv "$sim.new" "$sim"; } \
+      || { printf 'setup: dry-run 合并 settings.json 失败（真装会在这一步停下）\n' >&2; return 1; }
+  fi
+  if [ -f "$sd/.claude/scripts/fix-platform.sh" ] && command -v python3 >/dev/null 2>&1; then
+    ( cd "$tmpd" && CLAUDE_PROJECT_DIR="$tmpd" bash "$sd/.claude/scripts/fix-platform.sh" ) >/dev/null \
+      || printf 'setup: dry-run 里 fix-platform.sh 失败；真装时这一步失败照样往下走，计划也接着算\n' >&2
+  fi
+  if command -v node >/dev/null 2>&1; then
+    node "$sd/.claude/scripts/hook-form.mjs" --to "$HOOK_FORM" --file "$sim" >/dev/null \
+      || { printf 'setup: dry-run 里 hook-form.mjs --to %s 失败（真装会在这一步停下）\n' "$HOOK_FORM" >&2; return 1; }
+  fi
+  json_same "$dest" "$sim" || rc=$?
+  case $rc in
+    0) echo skip ;;
+    1) echo update ;;
+    *) printf 'setup: dry-run 比不了 settings.json 的前后两份（jq、node、python3 都没读成）\n' >&2; return 1 ;;
+  esac
+}
+
+# 按 JSON 比两份文件：不看排版、不看对象键的先后，数组照顺序。0 相同、1 不同、2 比不了。逐字节相同直接算相同；
+# 不同才找工具，jq → node → python3 有哪个用哪个——字节不同说明总有一步改过它，那一步用的工具就在。
+json_same() {
+  local r
+  cmp -s "$1" "$2" && return 0
+  if command -v jq >/dev/null 2>&1; then
+    r=$(jq -n --slurpfile a "$1" --slurpfile b "$2" '$a == $b') || return 2
+  elif command -v node >/dev/null 2>&1; then
+    r=$(node -e '
+      const fs = require("fs");
+      const canon = (v) => Array.isArray(v) ? v.map(canon) : v && typeof v === "object"
+        ? Object.keys(v).sort().reduce((o, k) => { o[k] = canon(v[k]); return o; }, {}) : v;
+      const [a, b] = process.argv.slice(1, 3)
+        .map((f) => JSON.stringify(canon(JSON.parse(fs.readFileSync(f, "utf8").replace(/^﻿/, "")))));
+      console.log(a === b);' "$1" "$2") || return 2
+  elif command -v python3 >/dev/null 2>&1; then
+    r=$(python3 -c 'import json, sys
+a, b = (json.load(open(f, encoding="utf-8-sig")) for f in sys.argv[1:3])
+print("true" if a == b else "false")' "$1" "$2") || return 2
+  else
+    return 2
+  fi
+  case "$r" in
+    true) return 0 ;;
+    false) return 1 ;;
+    *) return 2 ;;
+  esac
 }
 
 main() {
@@ -613,9 +756,31 @@ main() {
 
   copy_claude_tree "$source_dir/.claude" "$target/.claude"
 
+  # 没显式给 --hook-form 时沿用目标现有的形态：merge 之后新合进来的条目一律是 exec form，不先探就会把一个
+  # string form 的 Cursor 项目升成 mixed，新 hook 在 Cursor 下不跑。必须在 merge 之前查（merge 后再查一定是
+  # mixed）。mixed 按 string：装完统一成一种形态，比留着混着强。读不出形态当 exec（默认形态），不静默吞：说一句。
+  # dry-run 也按这个口径定形态（settings.json 的计划要照它转一遍），只是那时目标里的 hook-form.mjs 还是旧版，
+  # 探测用源里那一份；真装时用刚拷进目标的新版。
+  if [ -z "$HOOK_FORM" ]; then
+    HOOK_FORM="exec"
+    if [ -f "$target/.claude/settings.json" ] && command -v node >/dev/null 2>&1; then
+      local found form_tool="$target/.claude/scripts/hook-form.mjs"
+      [ "$DRY_RUN" = "1" ] && form_tool="$source_dir/.claude/scripts/hook-form.mjs"
+      found=$(node "$form_tool" --check --file "$target/.claude/settings.json" 2>/dev/null) || true
+      case "$found" in
+        string) HOOK_FORM="string" ;;
+        mixed)
+          HOOK_FORM="string"
+          printf 'setup: 目标 settings.json 的 hook 形态是 mixed（exec 与 string 混着），装完统一转成 string。\n' >&2 ;;
+        exec|none) ;;
+        *) printf 'setup: 读不出目标 settings.json 的 hook 形态，按默认 exec 处理。\n' >&2 ;;
+      esac
+    fi
+  fi
+
   # dry-run 到此为止：把 copy_claude_tree 没管的三个文件补进计划，打计数，退出
   if [ "$DRY_RUN" = "1" ]; then
-    plan_pair "$source_dir/.claude/settings.json" "$target/.claude/settings.json" ".claude/settings.json"
+    plan_settings "$source_dir" "$target/.claude/settings.json"
     if [ -f "$source_dir/.claude/FRAMEWORK-MANIFEST.txt" ]; then
       plan_pair "$source_dir/.claude/FRAMEWORK-MANIFEST.txt" "$target/.claude/FRAMEWORK-MANIFEST.txt" \
         ".claude/FRAMEWORK-MANIFEST.txt"
@@ -631,25 +796,6 @@ main() {
     printf 'dry-run: create=%s update=%s conflict=%s skip=%s（conflict 真装时会落 <文件>.framework-new）\n' \
       "$PLAN_CREATE" "$PLAN_UPDATE" "$PLAN_CONFLICT" "$PLAN_SKIP"
     return 0
-  fi
-
-  # 没显式给 --hook-form 时沿用目标现有的形态：merge 之后新合进来的条目一律是 exec form，不先探就会把一个
-  # string form 的 Cursor 项目升成 mixed，新 hook 在 Cursor 下不跑。必须在 merge 之前查（merge 后再查一定是
-  # mixed）。mixed 按 string：装完统一成一种形态，比留着混着强。读不出形态当 exec（默认形态），不静默吞：说一句。
-  if [ -z "$HOOK_FORM" ]; then
-    HOOK_FORM="exec"
-    if [ -f "$target/.claude/settings.json" ] && command -v node >/dev/null 2>&1; then
-      local found
-      found=$(node "$target/.claude/scripts/hook-form.mjs" --check --file "$target/.claude/settings.json" 2>/dev/null) || true
-      case "$found" in
-        string) HOOK_FORM="string" ;;
-        mixed)
-          HOOK_FORM="string"
-          printf 'setup: 目标 settings.json 的 hook 形态是 mixed（exec 与 string 混着），装完统一转成 string。\n' >&2 ;;
-        exec|none) ;;
-        *) printf 'setup: 读不出目标 settings.json 的 hook 形态，按默认 exec 处理。\n' >&2 ;;
-      esac
-    fi
   fi
 
   merge_settings "$source_dir/.claude/settings.json" "$target/.claude/settings.json"
