@@ -12,6 +12,7 @@ metadata:
 - **指纹 vs 上下文**：pending 上下文给了的东西（构建文件名）不进指纹，换了包管理器导读不标待更新。逐项对「上下文有、指纹没有」的清单。
 - **报数与页面各写一套说法**：报数分三种（没配 / 没有这一章 / 取自），页面与总首页只写一种，没配需求规格时页面说「需求规格里没有这一章」。
 - 契约点名「比显示的字」时，链接地址这类由自检兜住的，用突变验（改错链接 → build 3）再判测试缺口是不是真缺口。
+- **复核轮：我建议「把 X 并进指纹」，没写明 X 只取 git 认的文件**——构建文件名走 readdirSync，被 .gitignore 排掉的 docker-compose.override.yml、.python-version 一放，git status 空、check 却报 note-stale、页面多出待更新横条，跨机器来回翻。提「并进指纹 / 进页面」的建议时连取数口径一起写；复核先造「被忽略的本机文件」夹具。
 
 **Why:** 合成夹具上 check 全 0、套件全绿，这几类只有删除突变与造记录才露。
 **How to apply:** 先在容器里跑基线 + 删除突变（每份 selfCheck 一项、指纹每个组成一项），再造人记记录的边角（未来日期、空串版本、没带版本），最后对报数与页面的说法逐种对。相关：[[pattern-markdown-chunk-render-zero-loss]] [[pattern-test-design-scan-and-pages]]

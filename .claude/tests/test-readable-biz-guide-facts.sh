@@ -102,5 +102,19 @@ if git -C "$REPO_ROOT" archive "$PIN" .claude/scripts 2>/dev/null | tar -x -C "$
     "$(nj 'const a=J(A[1]),b=J(A[2]);delete a.biz;delete a.guide;console.log(S(a)===S(b)?"same":"differ："+Object.keys(a).filter(k=>S(a[k])!==S(b[k])).join())' "$TMP/o.json" "$TMP/oo.json")|$(cmp -s "$TMP/o.json.err" "$TMP/oo.json.err" && echo same || echo differ)|$(cmp -s "$TMP/op.json" "$TMP/oop.json" && echo same || echo differ)"
 else skip "与这一期之前的生成器比：git 里取不到提交 ${PIN} 的生成器（浅克隆属正常），未执行 != 通过"; fi
 
+# 11 打死：guide 写成空串或全是空白的当成了导读版本（核对单会写「跑的时候是 」，说了没发生的事）/ 当成对不上进了 problems
+printf '%s\n' '{"version":1,"guide":[{"step":"env","by":"张三","on":"2026-12-01","result":"pass","guide":""},{"step":"run","by":"李四","on":"2026-12-02","result":"fail","guide":" \t  "}]}' >"$RJ"; fj "$B" "$TMP/g.json"; rm -f "$RJ"
+eq "runs.json 的 guide 写成空串、全是空白（空格夹制表符）同没写：latest.guide 是 null，不进 problems" "env=张三/2026-12-01/pass/null/null;run=李四/2026-12-02/fail/null/null;test=-;change=-#" "$(fr "$TMP/g.json")"
+
+# 12 打死：doc:guide 的指纹没算根目录下的构建与依赖文件名（加 Dockerfile、换包管理器不标）/ 算进了表外的文件 / 漏了上手文档一块的字、codeRoots / pending 上下文的构建文件名不全、没排
+K="$TMP/k"; cp -r "$B" "$K"; R=$K; w .nvmrc '22'; w package-lock.json '{}'; w app/main.py 'def main(): pass'; pj "$K" "$TMP/kp.json"; printf '## doc:guide\n先装 node，再 npm ci。\n' | nd note put --root "$K"
+for v in 1 2 3 4 5; do cp -r "$K" "$K$v"; done; R="$K"1; w Dockerfile 'FROM node:22'; R="$K"2; rm "$R/package-lock.json"; w pnpm-lock.yaml 'lockfileVersion: 9'; R="$K"3; w notes.txt '随手记'
+R="$K"4; w README.md '# 读我' '' '## 安装' '' '先装 node 22。' '' '## 运行' '' 'npm start 起服务。'; cfg "$K"5 'c.codeRoots.push("app")'
+GD=(); for v in '' 1 2 3 4 5; do pj "$K$v" "$TMP/kg.json"; GD+=("$(nj 'const d=J(A[1]).guideDoc;console.log(d==null?"null":d.missing+":"+(d.stale?"stale":"-"))' "$TMP/kg.json")"); done
+eq "doc:guide 的指纹算根目录下的构建与依赖文件名：写过导读后不列；加 Dockerfile 标待更新；换包管理器（删 package-lock.json、加 pnpm-lock.yaml）标；根目录加表外的 notes.txt 不标" "null|false:stale|false:stale|null" "${GD[0]}|${GD[1]}|${GD[2]}|${GD[3]}"
+eq "doc:guide 的指纹另两样：改 README 里一块的字（块数不变）标待更新；配置的 codeRoots 加一项 app 标（首栏同上：写过导读后不列）" "null|false:stale|false:stale" "${GD[0]}|${GD[4]}|${GD[5]}"
+eq "pending 上下文里的构建与依赖文件名：没写导读时 guideDoc 列出，上下文里有一列名字与夹具根目录下那张表上的逐个相同、按名排（.nvmrc 照收；表外的 requirements.in、Procfile 不在这一列）" "true|y" \
+  "$(nj 'const d=J(A[1]).guideDoc;console.log(d.missing+"|"+(S(d.context).includes(S([".nvmrc","docker-compose.prod.yml","go.mod","package-lock.json","package.json","requirements-dev.txt"]))?"y":"n"))' "$TMP/kp.json")"
+
 echo "----- test-readable-biz-guide-facts: PASS=$PASS FAIL=$FAIL SKIPPED=$SKIP -----"
 [ "$FAIL" -eq 0 ]

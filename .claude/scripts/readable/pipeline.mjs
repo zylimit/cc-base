@@ -95,7 +95,7 @@ export function pages(root, cfg, facts) {
   const arch = hasArch ? renderArch(facts, { title: page.title, docs: archDocs.map((d) => d.row), designOf: design?.ofModule ?? null }) : null;
   const db = renderDb(facts, page, arch ? { moduleOf: arch.moduleOf } : {}), spec = facts.spec ? renderSpec(facts.spec, { title: db.title }) : null;
   const test = renderTest(facts, { title: page.title, specPages: spec ? spec.stats.perPage : [] }); // 没有测试文件时是 null；两个注入点没有可下手的地方也在里面报错
-  const biz = renderBiz(facts, { title: page.title, places: spec ? spec.places : null }), guide = renderGuide(facts, { title: page.title }); // 各自为 null；guide-run-flip 没有可下手的地方也在里面报错
+  const biz = renderBiz(facts, { title: page.title, places: spec ? spec.places : null }), guide = renderGuide(facts, { title: page.title }); // 各自为 null；biz-rule-drop、guide-run-flip 没有可下手的地方也在里面报错
   const docs = [...(biz ? [biz.entry] : []), ...(guide ? [guide.entry] : []), db.entry, ...(arch ? [arch.entry] : []), ...(design ? [design.entry] : []), ...(test ? [test.entry] : []), ...(spec ? [spec.entry] : [])];
   return { db, spec, arch, archDocs, design, test, biz, guide, files: [renderHome(db.title, docs), ...(biz ? biz.files : []), ...(guide ? guide.files : []), ...db.files, ...(arch ? arch.files : []), ...archDocs.flatMap((d) => d.files),
     ...(design ? design.files : []), ...(test ? test.files : []), ...(spec ? spec.files : [])] };

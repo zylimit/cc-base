@@ -20,7 +20,8 @@
 // 有测试文件的再多一项（第五期测试契约 E 节，check-test.mjs）：测试设计首页的分层表、需求表、规则表与各层页的行，连显示出来的字与链接一起比，
 // kind 以 test- 开头，build 落盘前的自检也跑；注入点 test-layer-drop、test-req-flip 在 render/test.mjs，由这一项拦下。
 // 有业务入门、上手指南的各多一项（第五期契约 docs/readable-spec/phase5-biz-guide-contract.md E 节，check-biz-guide.mjs）：口径库与上手文档各份零丢失、
-// 两份首页的规则与例外、入口与核对单，kind 以 biz- / guide- 开头，build 落盘前的自检也跑；注入点 guide-run-flip 在 render/guide.mjs，由这一项拦下。
+// 两份首页的规则与例外、入口与核对单，kind 以 biz- / guide- 开头，build 落盘前的自检也跑；注入点 biz-rule-drop、guide-run-flip 在 render/biz.mjs、render/guide.mjs，
+// 由这一项拦下——biz-rule-drop 让业务入门首页的规则与例外少出一块，自检里少了这一项就没有别的拦得下（biz-doc-cut 在取事实那一侧，guide-run-flip 只碰核对单）。
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { cmp } from './model.mjs';

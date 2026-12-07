@@ -2,7 +2,8 @@
 // （第五期契约 docs/readable-spec/phase5-biz-guide-contract.md C、D 节；规格 REQ-DOC-010、REQ-DOC-009）。runs.json 的读与校验在 guide-runs.mjs。
 // 照 notes-test.mjs 的样子走第一期同一条路（notes.mjs 的 anchorIndex / bindNotes / putNotes / pendingList），这里只放这两种锚点的切片与上下文。
 // 什么时候算过期：doc:biz 只看规则与例外各块的锚点、口径库各份的路径与各级标题的原文（按出现先后），不看正文——改一条口径的措辞不标「待更新」，
-// 加一条、改标题才标；doc:guide 看上手文档各份的块指纹、测试设计各层的 id 与怎么跑（有测试设计这一份时）、配置的 codeRoots。
+// 加一条、改标题才标；doc:guide 看上手文档各份的块指纹、测试设计各层的 id 与怎么跑（有测试设计这一份时）、配置的 codeRoots 与根目录下的构建与依赖文件名
+// （只看名字、不看内容，表外的不算：换了包管理器、加了 Dockerfile，导读里的命令可能就不对了，要标「待更新」）。
 // 事实里 biz、guide 为 null 就没有对应的锚点，pending 的结果也一个键都不多，与之前逐字节相同（2026-12-07 第五期 Task 5.4）。
 import { docAnchor, excerpt, fingerprint } from './model.mjs';
 import { fileFor } from './notes-store.mjs';
@@ -18,7 +19,7 @@ const heads = (d) => d.blocks.filter((b) => b.kind === 'heading').map((b) => b.t
 const bizSlice = (biz) => ({ rules: biz.rules && biz.rules.blocks, domain: biz.domainDocs.map((d) => ({ file: d.file, heads: heads(d) })) });
 const guideSlice = (guide, tests) => ({
   docs: guide.docs.map((d) => ({ file: d.file, blocks: d.blocks.map((b) => b.fingerprint) })),
-  layers: tests ? tests.layers.map((l) => ({ id: l.id, run: l.run })) : null, codeRoots: guide.codeRoots,
+  layers: tests ? tests.layers.map((l) => ({ id: l.id, run: l.run })) : null, codeRoots: guide.codeRoots, buildFiles: guide.buildFiles,
 });
 
 // 往 anchorIndex 里加 doc:biz、doc:guide；事实里哪一样为 null 就不加哪一个。

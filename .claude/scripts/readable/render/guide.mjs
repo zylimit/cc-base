@@ -23,7 +23,7 @@ const STEP = { env: '装好环境', run: '把项目跑起来', test: '把测试�
 const RESULT = { pass: '通过', fail: '没通过' };
 const NONE = '没人跑过', NO_DOCS = '项目里没有现成的上手文档';
 const changed = (old) => `导读改过（跑的时候是 ${old}），之后没人再跑过`;
-const STALE_WHY = '写完之后上手文档、测试的分层与怎么跑或代码目录变了，这段导读可能已经过期'; // C 节：doc:guide 的指纹算这几样
+const STALE_WHY = '写完之后上手文档、测试的分层与怎么跑、代码目录或根目录下的构建与依赖文件变了，这段导读可能已经过期'; // C 节：doc:guide 的指纹算这几样
 
 // 页面用的副本：人写的字与取自来源的字过隐去，换掉的记账；传进来的事实不动。latest.guide 留原文给比版本用，shownGuide 是显示的那一份。
 function view(facts, led) {

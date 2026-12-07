@@ -26,7 +26,8 @@ function realDay(s) {
 }
 
 // 一条记录哪里对不上：按 step、result、on、by、guide、note 的先后查，交回第一处 [字段, 原因]，对得上的交回 null。
-// 一条只记第一处：这一条反正整条不用，报数「记录对不上的 P 条」与 problems 一一对应。guide、note 写成 null 的按没写算（同 testLayers 的 run）。
+// 一条只记第一处：这一条反正整条不用，报数「记录对不上的 P 条」与 problems 一一对应。guide、note 写成 null 的按没写算（同 testLayers 的 run），
+// guide 写成空串或全是空白的也按没写算（A 节）：不进 problems、读出来是 null——不然核对单会写「导读改过（跑的时候是 ），之后没人再跑过」。
 function flaw(x) {
   if (!STEPS.includes(x.step)) return ['step', `step 是 ${show(x.step)}，只认 ${STEPS.join('、')}`];
   if (!RESULTS.includes(x.result)) return ['result', `result 是 ${show(x.result)}，只认 ${RESULTS.join('、')}`];
@@ -37,7 +38,7 @@ function flaw(x) {
 }
 
 // 返回 {runs, problems}：runs 四步各一项 {step, latest}，按 STEPS 的先后；latest 取 on 最晚的那条，同一天的取文件里靠后的，
-// 形状 {by, on, result, guide, note}（guide、note 没写的是 null）；这一步一条用得上的都没有时 latest 为 null。problems 按在文件里出现的先后。
+// 形状 {by, on, result, guide, note}（guide、note 没写的是 null，guide 是空串或全是空白的同没写）；这一步一条用得上的都没有时 latest 为 null。problems 按在文件里出现的先后。
 export function readRuns(root) {
   const problems = [], add = (where, problem) => problems.push({ where, problem }), latest = new Map();
   if (existsSync(join(root, RUNS))) {
@@ -49,7 +50,7 @@ export function readRuns(root) {
       const w = `guide[${i}]`, f = isObj(x) ? flaw(x) : [null, '该是对象'];
       if (f) return add(f[0] ? `${w}.${f[0]}` : w, `${f[1]}，这一条没用`);
       const cur = latest.get(x.step);
-      if (!cur || x.on >= cur.on) latest.set(x.step, { by: x.by, on: x.on, result: x.result, guide: x.guide ?? null, note: x.note ?? null });
+      if (!cur || x.on >= cur.on) latest.set(x.step, { by: x.by, on: x.on, result: x.result, guide: x.guide?.trim() ? x.guide : null, note: x.note ?? null });
     });
   }
   return { runs: STEPS.map((step) => ({ step, latest: latest.get(step) ?? null })), problems };

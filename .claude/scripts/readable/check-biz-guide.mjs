@@ -7,14 +7,15 @@
 //     guide/doc-<两位序号>/ 下，kind 把 spec- 换成 biz- 或 guide-，where 里写明是哪一份；
 //   2 业务入门首页：规则与例外各块照同一项读回比（块数、每块的字，kind 换成 biz-rules-；块的序号在这一章里从 1 重编，这里照同一个规矩自己编），
 //     头上那一句链回需求规格那一章的字与地址（到 spec/s-<章号>.html 上找那个二级标题的块、读它的 id，不看出页面那边算好的地址），
-//     没有这一章时那句「没有」的字；口径库入口各行的份名、链接地址、路径、条目数，没有口径库时那句「没有」的字；
+//     没有这一章时那句「没有」的字（没配需求规格的是另一句「没配需求规格」）；口径库入口各行的份名、链接地址、路径、条目数，没有口径库时那句「没有」的字；
 //   3 上手指南首页：导读版本那一句（没有导读时不该有）；核对单四行逐格比——步骤名、谁、哪天、结果、备注、「导读改过……之后没人再跑过」或「没人跑过」，
 //     显示出来的字都比、不只比属性，行不多不少；有才出的记录对不上的；现成的上手文档入口各行的份名、链接地址、路径、几章，没有时那句「没有」的字。
 //   两份首页的导读区照说明的老规矩比（借 check-db.mjs 的 noteRegions，报 note-mismatch，同测试设计首页的 doc:test）。
 // 份名、条目数、几章、步骤名这里照契约自己算：份名取第一个一级标题去记号、隐去之后的字，没有就取文件名；条目数不算那个一级标题，数余下最深一级标题的个数；
 // 几章是二级标题的个数，第一个二级标题之前有内容的多一章（同人读版需求规格的分章）。页面上显示的是隐去后的字，比之前事实这一边也过隐去、压空白。
 // 项目里两份都没有（事实里 biz、guide 都是 null）时这一项什么都不做、摘要里也不多一句，check 的输出与加它之前逐字节相同。
-// 测试注入点 guide-run-flip 在出页面那一侧（render/guide.mjs），由第 3 项拦下；biz-doc-cut 在取事实那一侧，由还原自检拦下。
+// 测试注入点 guide-run-flip 在出页面那一侧（render/guide.mjs），由第 3 项拦下；biz-rule-drop 也在出页面那一侧（render/biz.mjs），首页的规则与例外少出第一块，
+// 由第 2 项拦下——落盘前的自检里只有这一项读业务入门首页，少了它这个注入点就拦不下；biz-doc-cut 在取事实那一侧，由还原自检拦下。
 import { cmp } from './model.mjs';
 import { findAll, textOf, squash, plainMarks } from './check-read.mjs';
 import { key as red, shown, opt, differ, NO_CELL, isA, rows as rowsOf } from './check-arch-rows.mjs';
@@ -24,7 +25,7 @@ import { noteRegions } from './check-db.mjs';
 const BIZ_HOME = 'biz/index.html', GUIDE_HOME = 'guide/index.html';
 const nn = (i) => String(i + 1).padStart(2, '0'), pad = (n) => String(n).padStart(2, '0');
 // D 节的几句原话与 A 节四步的说法，照契约自己写一份。
-const NO_RULES = '需求规格里没有规则与例外这一章', NO_DOMAIN = '项目里没有口径库（domain/）', NO_DOCS = '项目里没有现成的上手文档', NONE = '没人跑过';
+const NO_RULES = '需求规格里没有规则与例外这一章', NO_SPEC = '没配需求规格', NO_DOMAIN = '项目里没有口径库（domain/）', NO_DOCS = '项目里没有现成的上手文档', NONE = '没人跑过';
 const STEP = { env: '装好环境', run: '把项目跑起来', test: '把测试跑通', change: '完成一次示范性的小改动' };
 const RESULT = { pass: '通过', fail: '没通过' };
 const changed = (old) => `导读改过（跑的时候是 ${old}），之后没人再跑过`;
@@ -102,7 +103,7 @@ export function bizFacts(rd, facts, label) {
   const r = b.rules;
   onPage(rd, BIZ_HOME, 'biz-index', label, problems, (tree, add, where) => {
     noteRegions(tree, ['doc:biz'], facts.notes || {}, (kind, a, detail) => problems.push({ kind, where: `${where} · ${a}`, detail }));
-    const sec = cells(tree, 'rules', '规则与例外那一句', r ? { chapter: `人读版需求规格第 ${pad(r.chapter)} 章` } : { none: NO_RULES }, add);
+    const sec = cells(tree, 'rules', '规则与例外那一句', r ? { chapter: `人读版需求规格第 ${pad(r.chapter)} 章` } : { none: facts.spec ? NO_RULES : NO_SPEC }, add);
     const got = sec && (linkOf(sec, 'chapter') ?? NO_CELL), want = (r && chapterHref(rd, facts.spec, r)) ?? NO_CELL;
     if (sec && got !== want) add(`规则与例外那一句里链回需求规格那一章的${LABEL.link}：${differ(got, want)}`);
     const src = r ? rulesSpec(facts.spec, r) : { file: facts.spec?.file ?? '', blocks: [] };

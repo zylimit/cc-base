@@ -90,5 +90,13 @@ eq "隐去：口径库正文、README、runs.json 的谁与备注里的内网地
 eq "check 的摘要多一句「业务入门 N 块、上手指南核对单跑过 R 步」（N 是规则与例外与口径库各份的块数之和、R 是有一条用得上的记录的步数，都取自事实）；--json 的摘要多 biz、guide 两个键；老项目那一句不出、两个键都不在" "y|y,y|n|n,n" \
   "$(nj 'const f=J(A[1]),g=f.guide,N=f.biz.rules.blocks.length+f.biz.domainDocs.reduce((s,d)=>s+d.blocks.length,0),R=g.runs.filter(r=>r.latest).length,s=J(A[3]).summary,o=J(A[4]).summary;console.log((fs.readFileSync(A[2],"utf8").includes("业务入门 "+N+" 块、上手指南核对单跑过 "+R+" 步")?"y":"n")+"|"+("biz" in s?"y":"n")+","+("guide" in s?"y":"n")+"|"+(/业务入门|上手指南核对单/.test(fs.readFileSync(A[5],"utf8"))?"y":"n")+"|"+("biz" in o?"y":"n")+","+("guide" in o?"y":"n"))' "$TMP/fp.json" "$TMP/ch.out" "$TMP/c0.json" "$TMP/co.json" "$TMP/cho.out")"
 
+# 8 打死：没配需求规格的项目也写「需求规格里没有规则与例外这一章」（读者会回头去找一份不存在的规格）/ 总首页清单的摘要没跟着分开写
+E3="$TMP/e3"; cp -r "$E1" "$E3"; nj 'const f=A[1]+"/docs/readable-src/config.json",c=J(f);c.spec=null;fs.writeFileSync(f,S(c))' "$E3"; bd "$E3"; ck "$E3"
+eq "没配需求规格（配置的 spec 是 null，有 domain/）：biz/index.html 写「没配需求规格」、不出「需求规格里没有规则与例外这一章」；总首页清单里业务入门那一项的摘要同样写「没配需求规格」、不出「需求规格里没有」（前两栏：build 0、check 0 条）" "0|0|y,n|y,n" \
+  "$RB|$(nj 'const h=H.rd(A[2]),i=H.txt(h.slice(h.search(/<a\b[^>]*>\s*业务入门/))).split("上手指南")[0],q=(t,n)=>(t.includes("没配需求规格")?"y":"n")+","+(t.includes(n)?"y":"n");console.log(J(A[3]).problems.length+"|"+q(H.txt(H.rd(A[1])),"需求规格里没有规则与例外这一章")+"|"+q(i,"需求规格里没有"))' "$E3/docs/readable/biz/index.html" "$E3/docs/readable/index.html" "$TMP/c.json")"
+
+# 9 打死：业务入门首页的规则与例外少出一块，落盘前的自检没拦（另两个注入点一个在取事实那一侧、一个只碰核对单，都够不着这一项）/ 拦了却动了原有页面 / 没有这一章时悄悄成功
+eq "注入点 biz-rule-drop：有规则与例外那一章的（P）build 退出码 3、docs/readable 逐字节不变；没有这一章、只有口径库的（E1）与两样都没有的老项目（O）设了也是 3、页面不动" "3|same;3|same;3|same" "$(inj "$P" biz-rule-drop "$HP");$(inj "$E1" biz-rule-drop "$HE1");$(inj "$O" biz-rule-drop "$HO")"
+
 echo "----- test-readable-biz-guide-pages: PASS=$PASS FAIL=$FAIL SKIPPED=$SKIP -----"
 [ "$FAIL" -eq 0 ]
