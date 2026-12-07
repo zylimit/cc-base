@@ -37,4 +37,4 @@
 - [人记记录与导读页](pattern_human-record-checklist-pages.md) — 自检按份删、未来日期、被忽略文件进指纹
 - [需求关联页五攻](pattern_req-links-cut-redact-and-anchors.md) — 先截后隐去漏半截密钥、check 原样打锚点
 - [settings 同步与 dry-run 模拟](pattern_installer-settings-sync-and-dryrun-sim.md) — 逐条款突变、降级指引还讲旧规则
-- [数据结构表核代码位置](pattern_design-struct-table-check.md) — 转义竖线切错格、大小写、注释断表
+- [数据结构表核代码位置](pattern_design-struct-table-check.md) — 转义竖线切错格、大小写、readdir 逐字比撞 NFD、注释断表

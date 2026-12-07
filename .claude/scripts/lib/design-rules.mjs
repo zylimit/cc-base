@@ -7,6 +7,8 @@
 // 都另记在新的键上，design-trace.mjs 用的那几个键一个没动。
 // 后来按第五期契约 H 节（#156）又多认了「数据结构」那张表（名称与代码位置，同样另记在新的键 structs 上），structureGaps
 // 在原有几种之后接着报表里的代码位置没写、文件不在、文件里找不到那个名字——查文件得知道项目根，所以它多了一个参数。
+// H 节「残留修」（#163）又改了四处：两张表共用一个拆格的写法（splitRow，格里写的 \| 不分格）；名称是真的而代码位置还是占位的照报没写；
+// 「文件:名字」在第一个半角或全角冒号处分开；代码位置的文件大小写照原样核（isFileExact，design-trace.mjs 的常量表也用它）。
 // 只依赖 node 内置模块、不 import .claude/harness：design-trace.mjs 文件头的约定，引擎坏了那道闸也要能跑。
 
 import fs from 'node:fs';
@@ -48,6 +50,8 @@ function cleanLines(text, fence) {
 }
 
 const cell = (c) => c.replace(/`/g, '').trim();
+// 表格的一行拆成格（两张表共用，#163）：去掉首尾的 |，格里写的 \| 是一根竖线、不分格（GFM 的写法），拆完换回 |；不带 \| 的行同原先。
+const splitRow = (l) => l.trim().replace(/^\||(?<!\\)\|$/g, '').split(/(?<!\\)\|/).map((c) => cell(c.replace(/\\\|/g, '|')));
 
 /** 通配规范化与编译（与 three-file-sync-gate 同口径）：\ 当 /、去开头 ./ 与末尾 /；无 * 按目录或文件前缀。 */
 export function globToRe(raw) {
@@ -86,7 +90,7 @@ const ITEM_RE = /^\s*(?:[-*+]|\d+[.)])\s/;
  * 一份设计详述的文本 → 解析结果。design-trace 用的：current（编号 → 行号）、superseded（编号 → 被谁取代）、consts、globs、
  * rangeLine、placeholder、bad。给页面用的另记：rules（现行规则，按先后，{ id, title, line, code, constants }）、
  * supersededList（取代记录，{ id, title, line }）、scope（代码范围那一行里反引号括起的条目，原样）。
- * 数据结构表的行另记在 structs（按表里的先后，{ name, where, line }，两格去了反引号与首尾空白），给 structureGaps 核代码位置。
+ * 数据结构表的行另记在 structs（按表里的先后，{ name, where, line }，两格去了反引号与首尾空白，代码位置还是占位的记成空串），给 structureGaps 核代码位置。
  */
 export function parseText(text, rel) {
   const fence = [];
@@ -163,19 +167,21 @@ export function parseText(text, rel) {
       else fld = null;
     }
     // 数据结构表（第五期契约 H 节）：连着的一段 | 行的第一行是表头，在数据结构段里、有「名称」「代码位置」两格才算；
-    // 名称或代码位置带 {{ 的是模板占位、两格都空的是接着上一行写的，都不算——只是别的格还留着 {{…}} 的照核。
+    // 名称带 {{ 的是模板占位、两格都空的是接着上一行写的，都不算；名称是真的而代码位置还是占位的，当作没写代码位置照报（#163）；
+    // 只是别的格还留着 {{…}} 的照核。
     if (/^\s*\|/.test(l)) {
-      const cs = l.trim().replace(/^\||\|$/g, '').split('|').map(cell);
+      const cs = splitRow(l);
       if (!/^\s*\|/.test(lines[i - 1] ?? '')) {
         sHead = ds && cs.includes('名称') && cs.includes('代码位置') ? { name: cs.indexOf('名称'), where: cs.indexOf('代码位置') } : null;
       } else if (sHead && !cs.every((c) => /^:?-+:?$/.test(c))) {
         const name = cs[sHead.name] || '';
-        const where = cs[sHead.where] || '';
-        if ((name || where) && !name.includes('{{') && !where.includes('{{')) d.structs.push({ name, where, line: i + 1 });
+        const w = cs[sHead.where] || '';
+        const where = w.includes('{{') ? '' : w;
+        if ((name || where) && !name.includes('{{')) d.structs.push({ name, where, line: i + 1 });
       }
     }
     if (!sec.includes('常量表') || !/^\s*\|/.test(l)) continue;
-    const cells = l.trim().replace(/^\||\|$/g, '').split('|').map(cell);
+    const cells = splitRow(l);
     if (cells.every((c) => /^:?-{2,}:?$/.test(c))) continue;
     if (!header) {
       const idx = { name: cells.indexOf('常量名'), value: cells.indexOf('值'), where: cells.indexOf('代码位置') };
@@ -192,7 +198,7 @@ export const parseDoc = (file, rel) => parseText(fs.readFileSync(file, 'utf8'), 
 
 /**
  * 一份设计详述的结构缺口，按 design-trace 清单里的先后：规则标题解析不出编号、没有现行规则、没有代码范围行或只有占位、
- * 某条通配匹配 0 个文件，再按表里的先后接数据结构表的代码位置（没写、文件不在、文件里找不到那个名字，一行最多一条）。
+ * 某条通配匹配 0 个文件，再按表里的先后接数据结构表的代码位置（没写或是占位、文件不在或大小写不符、文件里找不到那个名字，一行最多一条）。
  * files 是 listFiles 给的项目文件清单，root 是项目根（查代码位置的文件要它）。每条 { id, where, detail }，detail 就是清单上那一句。
  */
 export function structureGaps(d, files, root) {
@@ -212,13 +218,14 @@ export function structureGaps(d, files, root) {
     const who = s.name || `第 ${s.line} 行`;
     const at = `${d.rel}:${s.line}`;
     if (!s.where) { gap(s.name, at, `数据结构 ${who} 没写代码位置`); continue; }
-    // 「文件:名字」在第一个冒号处分开；文件里的 \ 当 /、去掉开头的 ./，句子里写整理后的。绝对路径、用 .. 走出项目根的不算项目里的文件。
-    const k = s.where.indexOf(':');
+    // 「文件:名字」在第一个冒号（半角 : 或全角 ：，#163）处分开；文件里的 \ 当 /、去掉开头的 ./，句子里写整理后的。
+    // 绝对路径、用 .. 走出项目根、大小写与磁盘上的不一致的，都不算项目里的文件。
+    const k = s.where.search(/[:：]/);
     const file = (k < 0 ? s.where : s.where.slice(0, k)).trim().replace(/\\/g, '/').replace(/^(?:\.\/)+/, '');
     const name = k < 0 ? '' : s.where.slice(k + 1).trim();
     const abs = path.resolve(root, file);
     const inside = !path.isAbsolute(file) && !/^\.\.(?:[\\/]|$)/.test(path.relative(path.resolve(root), abs));
-    if (!inside || !fs.existsSync(abs) || !fs.statSync(abs).isFile()) gap(s.name, at, `数据结构 ${who} 的代码位置 ${file} 不存在`);
+    if (!inside || !isFileExact(root, file)) gap(s.name, at, `数据结构 ${who} 的代码位置 ${file} 不存在`);
     else if (name && !hasWord(fs.readFileSync(abs, 'utf8'), name)) gap(s.name, at, `数据结构 ${who} 的代码位置 ${file} 里找不到 ${name}`);
   }
   return out;
@@ -228,6 +235,20 @@ export function structureGaps(d, files, root) {
 function hasWord(text, w) {
   const esc = w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   return new RegExp(`(?<![\\p{L}\\p{N}_$])${esc}(?![\\p{L}\\p{N}_$])`, 'u').test(text);
+}
+
+// 代码位置的文件在不在（数据结构表与 design-trace.mjs 的常量表共用，#163）：rel 是 root 下的文件（软链照跟），且 root 往下每一级的名字
+// 与读目录读出的两边都规范成 NFC 后一字不差。大小写照原样核，三个平台结论一样；Mac 盘上常存 NFD 而 git 存 NFC，写法不同在 Mac 上不误报，
+// Linux 按字节找文件，写法不同照旧报不存在，同原先。只比 root 往下的，root 自带的软链（Mac 的 /var）不碍事；目录读不了照抛。
+export function isFileExact(root, rel) {
+  const abs = path.join(root, rel);
+  if (!fs.existsSync(abs) || !fs.statSync(abs).isFile()) return false;
+  let dir = path.resolve(root);
+  for (const seg of path.relative(dir, abs).split(path.sep)) {
+    if (seg !== '..' && !fs.readdirSync(dir).some((n) => n.normalize('NFC') === seg.normalize('NFC'))) return false;
+    dir = path.join(dir, seg);
+  }
+  return true;
 }
 
 // ---------------------------------------------------------------------------

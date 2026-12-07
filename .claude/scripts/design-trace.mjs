@@ -15,7 +15,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import process from 'node:process';
-import { listDesignDocs, parseDoc, structureGaps, listFiles, scanTags } from './lib/design-rules.mjs';
+import { listDesignDocs, parseDoc, structureGaps, listFiles, scanTags, isFileExact } from './lib/design-rules.mjs';
 
 function usage(msg) {
   process.stderr.write(`design-trace: ${msg}\n用法：node .claude/scripts/design-trace.mjs [--root <目录>] [--json]\n`);
@@ -178,7 +178,7 @@ function run() {
       constCount++;
       const where = `${d.rel}:${c.line}`;
       const file = path.join(root, c.where);
-      if (!c.where || !fs.existsSync(file) || !fs.statSync(file).isFile()) {
+      if (!c.where || !isFileExact(root, c.where)) {
         gap('const-mismatch', d.rel, c.name, where, `常量 ${c.name}：代码位置 ${c.where || '（空）'} 不存在`);
         continue;
       }
