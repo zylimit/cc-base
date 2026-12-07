@@ -56,7 +56,7 @@
     - /red-blue-review - 用户说"红蓝审查 / 对抗审查"才调
     - /branch-finisher - 自动：Phase 或功能完成后建议用户敲；用户说"收尾 / 合并分支"时回指请用户确认
     - /domain-rulings - 自动：用户说"记一条"、问某字段或规则"现在按什么算"、要列待复核或看某条被谁依赖；沟通里冒出说不清归哪儿的领域知识
-    - /readable-docs - 自动：用户说"出文档 / 人读文档 / 数据库设计文档 / 人读版需求规格 / 人读版架构设计 / 交接文档"、问某张表谁写谁读、某个模块管什么；项目里已有 docs/readable/ 而建表定义、需求规格、分组、模块划分或说明变了；需求规格生成之后、dev-builder 开工时项目还没有 docs/readable-src/（只跑 init 与 build，用户说过不出的除外）
+    - /readable-docs - 自动：用户说"出文档 / 人读文档 / 数据库设计文档 / 人读版需求规格 / 人读版架构设计 / 算法设计 / 测试设计 / 上手指南 / 交接文档"、问某张表谁写谁读、某个模块管什么、某条需求谁实现；项目里已有 docs/readable/ 而建表定义、需求规格、分组、模块划分或说明变了；需求规格生成之后、dev-builder 开工时项目还没有 docs/readable-src/（只跑 init 与 build，用户说过不出的除外）
     - /skill-builder - 自动：EVOLUTION.md 提议创建新 Skill 且用户确认
     - /feedback-writer - 由 feedback-observer 调用，不由用户直接触发
     - /evolution-engine - 仅手动

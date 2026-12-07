@@ -381,7 +381,7 @@ CLAUDE.md 要求派发前确认已备齐完整任务上下文，这一步靠自�
 
 `three-file-sync-gate.mjs`（Stop）在任何档都只提醒不拦。
 
-复杂模块的算法规则另有一层：`docs/design/<模块名>-设计.md`（设计详述，模板在 `arch-designer/templates/design-detail-template.md`）。每条规则一个编号，写规则原文、来源、合成例子、代码位置、常量和测试名；测试里用 `# rule: 编号` 或 `// rule: 编号` 标它验的规则。`node .claude/scripts/design-trace.mjs` 报三类缺口——有编号没测试、测试标了不存在的编号、常量表与代码值对不上，rc 0 全对、1 有缺口、2 用法错、3 脚本自身出错。progress.md 的 Decision 属于某模块算法规则的，正文进设计详述、progress 只留一行指针。同一个 Stop 闸会查「改了设计详述代码范围里的代码、设计详述没改」，这一条单独一档 `design-detail-sync`：standard 提醒、strict 拦。细则见 `.claude/rules/design-detail.md`。
+复杂模块的算法规则另有一层：`docs/design/<模块名>-设计.md`（设计详述，模板在 `arch-designer/templates/design-detail-template.md`）。每条规则一个编号，写规则原文、来源、合成例子、代码位置、常量和测试名；测试里用 `# rule: 编号` 或 `// rule: 编号` 标它验的规则。概述下可以再写两个小节：「数据结构」一张表（名称、字段、含义、从哪来、到哪去、代码位置），「主流程」一步一项的有序列表——人读文档的算法设计页面把主流程画成步骤图。`node .claude/scripts/design-trace.mjs` 报三类缺口——有编号没测试、测试标了不存在的编号、常量表与代码值对不上（另有结构缺口，数据结构表里的代码位置找不到也算在里面），rc 0 全对、1 有缺口、2 用法错、3 脚本自身出错。progress.md 的 Decision 属于某模块算法规则的，正文进设计详述、progress 只留一行指针。同一个 Stop 闸会查「改了设计详述代码范围里的代码、设计详述没改」，这一条单独一档 `design-detail-sync`：standard 提醒、strict 拦。细则见 `.claude/rules/design-detail.md`。
 
 ### 边界
 

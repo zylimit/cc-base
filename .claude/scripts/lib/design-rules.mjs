@@ -5,6 +5,8 @@
 // 搬的时候逐字照搬，design-trace.mjs 的输出与退出码不变；常量值的比对没搬，留在 design-trace.mjs——页面不报常量对不对。
 // 比原先多认的只有给页面用的几样（规则的标题、「代码」「常量」两个字段的原文、取代记录的标题与行号、代码范围的原样条目），
 // 都另记在新的键上，design-trace.mjs 用的那几个键一个没动。
+// 后来按第五期契约 H 节（#156）又多认了「数据结构」那张表（名称与代码位置，同样另记在新的键 structs 上），structureGaps
+// 在原有几种之后接着报表里的代码位置没写、文件不在、文件里找不到那个名字——查文件得知道项目根，所以它多了一个参数。
 // 只依赖 node 内置模块、不 import .claude/harness：design-trace.mjs 文件头的约定，引擎坏了那道闸也要能跑。
 
 import fs from 'node:fs';
@@ -84,15 +86,18 @@ const ITEM_RE = /^\s*(?:[-*+]|\d+[.)])\s/;
  * 一份设计详述的文本 → 解析结果。design-trace 用的：current（编号 → 行号）、superseded（编号 → 被谁取代）、consts、globs、
  * rangeLine、placeholder、bad。给页面用的另记：rules（现行规则，按先后，{ id, title, line, code, constants }）、
  * supersededList（取代记录，{ id, title, line }）、scope（代码范围那一行里反引号括起的条目，原样）。
+ * 数据结构表的行另记在 structs（按表里的先后，{ name, where, line }，两格去了反引号与首尾空白），给 structureGaps 核代码位置。
  */
 export function parseText(text, rel) {
   const fence = [];
   const lines = cleanLines(text, fence);
   const raw = text.replace(/\r\n?/g, '\n').split('\n');   // 原始行：围栏里的字在 lines 里已经抹成空行，字段值要从这里取
   const d = { rel, current: new Map(), superseded: new Map(), consts: [], globs: [], rangeLine: 0, placeholder: false, bad: [],
-    rules: [], supersededList: [], scope: [] };
+    rules: [], supersededList: [], scope: [], structs: [] };
   let sec = '';
   let header = null;
+  let ds = false;      // 最近的二级或三级标题里含「数据结构」
+  let sHead = null;    // 这一段连着的 | 行是数据结构表时，名称与代码位置两格的下标
   let cur = null;   // 正在读字段的那条现行规则
   let fld = null;   // 正在续行的字段：{ key, indent, fence }；fence 是正在读的那个围栏起始行的缩进，不在围栏里是 -1
   let base = -1;    // 这条规则下第一层列表的缩进，还没见到列表项是 -1
@@ -102,6 +107,7 @@ export function parseText(text, rel) {
     // 一到四级标题收住当前规则；五级、六级是规则里面再分的小标题，规则不变，小标题后面的字段照认（列表的层次从它下面重新数）。
     if (/^#{1,4}\s/.test(l)) { cur = null; fld = null; }
     if (/^#{1,6}\s/.test(l)) base = -1;
+    if (/^#{2,3}(?:\s|$)/.test(l)) ds = l.includes('数据结构');   // 数据结构表所在的段管到下一个二级或三级标题
     const h2 = /^##\s+(.+?)\s*$/.exec(l);
     if (h2) { sec = h2[1]; header = null; continue; }
     const rg = /^>\s*代码范围[:：](.*)$/.exec(l);
@@ -156,6 +162,18 @@ export function parseText(text, rel) {
       } else if (fld && l.trim() !== '' && ind > fld.indent) cur[fld.key] += (cur[fld.key] ? '\n' : '') + l.trim();
       else fld = null;
     }
+    // 数据结构表（第五期契约 H 节）：连着的一段 | 行的第一行是表头，在数据结构段里、有「名称」「代码位置」两格才算；
+    // 名称或代码位置带 {{ 的是模板占位、两格都空的是接着上一行写的，都不算——只是别的格还留着 {{…}} 的照核。
+    if (/^\s*\|/.test(l)) {
+      const cs = l.trim().replace(/^\||\|$/g, '').split('|').map(cell);
+      if (!/^\s*\|/.test(lines[i - 1] ?? '')) {
+        sHead = ds && cs.includes('名称') && cs.includes('代码位置') ? { name: cs.indexOf('名称'), where: cs.indexOf('代码位置') } : null;
+      } else if (sHead && !cs.every((c) => /^:?-+:?$/.test(c))) {
+        const name = cs[sHead.name] || '';
+        const where = cs[sHead.where] || '';
+        if ((name || where) && !name.includes('{{') && !where.includes('{{')) d.structs.push({ name, where, line: i + 1 });
+      }
+    }
     if (!sec.includes('常量表') || !/^\s*\|/.test(l)) continue;
     const cells = l.trim().replace(/^\||\|$/g, '').split('|').map(cell);
     if (cells.every((c) => /^:?-{2,}:?$/.test(c))) continue;
@@ -174,9 +192,10 @@ export const parseDoc = (file, rel) => parseText(fs.readFileSync(file, 'utf8'), 
 
 /**
  * 一份设计详述的结构缺口，按 design-trace 清单里的先后：规则标题解析不出编号、没有现行规则、没有代码范围行或只有占位、
- * 某条通配匹配 0 个文件。files 是 listFiles 给的项目文件清单。每条 { id, where, detail }，detail 就是清单上那一句。
+ * 某条通配匹配 0 个文件，再按表里的先后接数据结构表的代码位置（没写、文件不在、文件里找不到那个名字，一行最多一条）。
+ * files 是 listFiles 给的项目文件清单，root 是项目根（查代码位置的文件要它）。每条 { id, where, detail }，detail 就是清单上那一句。
  */
-export function structureGaps(d, files) {
+export function structureGaps(d, files, root) {
   const out = [];
   const gap = (id, where, detail) => out.push({ id, where, detail });
   for (const b of d.bad) gap('', `${d.rel}:${b.line}`, `规则段里的标题解析不出编号：${b.text}`);
@@ -187,7 +206,28 @@ export function structureGaps(d, files) {
     const re = globToRe(g);
     if (!files.some((f) => re.test(f))) gap(g, `${d.rel}:${d.rangeLine}`, `代码范围通配 ${g} 在项目里匹配 0 个文件（遍历跳过 ${[...SKIP_ANY].join(' ')}，根目录另跳 .claude docs）`);
   }
+  // 数据结构表（第五期契约 H 节）：有表而没交项目根是调用方漏了，当场报错，不当成都在。
+  if (d.structs.length && typeof root !== 'string') throw new Error('structureGaps 没交项目根，核不了数据结构表的代码位置');
+  for (const s of d.structs) {
+    const who = s.name || `第 ${s.line} 行`;
+    const at = `${d.rel}:${s.line}`;
+    if (!s.where) { gap(s.name, at, `数据结构 ${who} 没写代码位置`); continue; }
+    // 「文件:名字」在第一个冒号处分开；文件里的 \ 当 /、去掉开头的 ./，句子里写整理后的。绝对路径、用 .. 走出项目根的不算项目里的文件。
+    const k = s.where.indexOf(':');
+    const file = (k < 0 ? s.where : s.where.slice(0, k)).trim().replace(/\\/g, '/').replace(/^(?:\.\/)+/, '');
+    const name = k < 0 ? '' : s.where.slice(k + 1).trim();
+    const abs = path.resolve(root, file);
+    const inside = !path.isAbsolute(file) && !/^\.\.(?:[\\/]|$)/.test(path.relative(path.resolve(root), abs));
+    if (!inside || !fs.existsSync(abs) || !fs.statSync(abs).isFile()) gap(s.name, at, `数据结构 ${who} 的代码位置 ${file} 不存在`);
+    else if (name && !hasWord(fs.readFileSync(abs, 'utf8'), name)) gap(s.name, at, `数据结构 ${who} 的代码位置 ${file} 里找不到 ${name}`);
+  }
   return out;
+}
+
+// 找的是完整的一个词：前后都不是字母（含汉字）、数字、下划线或 $；按文件原文找，注释里的也算。
+function hasWord(text, w) {
+  const esc = w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return new RegExp(`(?<![\\p{L}\\p{N}_$])${esc}(?![\\p{L}\\p{N}_$])`, 'u').test(text);
 }
 
 // ---------------------------------------------------------------------------

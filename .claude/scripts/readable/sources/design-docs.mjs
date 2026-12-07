@@ -5,6 +5,8 @@
 // 每一份出两样：原文切成块（与需求规格同一套切法、同一道还原自检，在 md-blocks.mjs），与规则的清单（编号、标题、行号、
 // 「代码」「常量」两个字段的原文、标了它的测试、取代记录、结构缺口）。规则怎么认不在这里写：与 design-trace.mjs 共用
 // .claude/scripts/lib/design-rules.mjs，同一口径只留一份实现。常量值对不对这里不比，那是 design-trace 的事。
+// 结构缺口里也有数据结构表的代码位置对不上的那几句（契约 H 节，#156）：查文件要项目根，由这里交给 structureGaps，
+// 与 design-trace 同一句、同一先后；首页的结构缺口一段与 check 照原样走 gaps，不另加标记。
 // 位置是框架定的，不进配置；配置的 ignore 命中的不算（判断由入口交进来，这里不认通配的写法）。只读，不改设计详述。
 // 项目没有设计详述时什么都不扫，交回两个空数组。输出排好序，同一份来源两次逐字节相同。
 import { readFileSync, statSync } from 'node:fs';
@@ -61,7 +63,7 @@ export function extract(root, ignored) {
       rules: d.rules.map((r) => ({ id: r.id, title: r.title, line: r.line, code: r.code, constants: r.constants,
         tests: uniq(tags.filter((t) => t.id === r.id).map((t) => ({ file: t.file, line: t.line }))).sort(byPlace) })),
       superseded: d.supersededList,
-      gaps: [...structureGaps(d, files).map((g) => g.detail), ...clash(rel, d)],
+      gaps: [...structureGaps(d, files, root).map((g) => g.detail), ...clash(rel, d)],
       blocks: cut.blocks,
       sections: cut.sections,
     };

@@ -11,3 +11,4 @@
 - [业务入门与上手指南测试](readable-biz-guide-tests.md) — set -e 下命令替换里的 grep 要 || true、手改用例只数本期前缀、新配置项让老套逐字节比红的改法（新键只在为 null 时删）、核对类变异要放宽不要删字段、test-pages 以 root 跑有两条 SKIPPED、待更新用例一基线多副本、上下文列表整段数组 includes 判、按名排夹具别混大小写、自检与 check 共用时只删 build 那一路验牙、Mac 读中文日志用 node
 - [安装器 settings 同步测试](installer-settings-sync-tests.md) — base 装一次 cp -a 造老项目、只缺 jq 的软链 PATH、ps1 点名行只能 [Console]::Error 且负向检查要并 stdout、状态行归一要 python3、run-all 不在 Windows 格跑、merge_settings 后插 node 步造变异、一条规则的每个动作（删组/删事件、改值/补键、排序/去重）各配一个夹具
 - [需求关联测试](readable-links-tests.md) — 「不另标」断言被取值正则读空要整页搜、残留修在修前代码上验红、对不上那段也带 data-row 要筛前缀、老套比对新插一段用公共前后缀判、核对静音变异包 add 回调、引原值截 80 字两种读法夹具都要跨、隐去清单按哪一项关键字分组读回、候选修复 import 只落顶层、头一句句末诱饵夹具、未入库新套过密钥闸要 --staged
+- [数据结构表测试](design-trace-structs-tests.md) — 完整一个词用前缀加汉字 / $ 粘连才有牙、走出根要根外真放文件、「同一句」要对写死期望、候选加 MUT 一次跑出变异矩阵、printf 一参一行造夹具省行

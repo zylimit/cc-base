@@ -1,11 +1,13 @@
 #!/usr/bin/env node
 // design-trace.mjs — 设计详述的规则 ↔ 测试 ↔ 常量双向核对（契约见 .claude/rules/design-detail.md）。
 // 用法： node .claude/scripts/design-trace.mjs [--root <目录>] [--json]   默认 root 为当前目录
-// 读 <root>/docs/design/*.md 的现行规则编号、代码范围与常量表，扫测试文件里的 `# rule: A, B` /
+// 读 <root>/docs/design/*.md 的现行规则编号、代码范围、常量表与数据结构表，扫测试文件里的 `# rule: A, B` /
 // `// rule: A, B` 标签，报四类缺口：① 文档有编号、没有测试标它；② 测试标了编号、文档现行规则里
 // 没有（标的是已取代编号会注明）；③ 常量表的值与代码同名常量对不上（文件不在 / 找不到定义 /
 // 定义不唯一也算）；④ 结构缺口（规则标题解析不出编号、一条现行规则都没有、没有代码范围行、
-// 某条通配匹配 0 个文件）。只认测试文件里的标签，非测试文件里的标签只在末尾提示、不算数。
+// 某条通配匹配 0 个文件、数据结构表的代码位置没写 / 文件不在 / 文件里找不到那个名字）。
+// 只认测试文件里的标签，非测试文件里的标签只在末尾提示、不算数。数据结构表那几句是第五期契约 H 节（#156）
+// 加的，接在原有结构缺口之后；没有这张表的设计详述，输出与退出码与加之前逐字节相同。
 // 没有 docs/design/ 或里面没有 .md → 打印「没有设计详述，跳过」。
 // 退出码：0 无缺口或跳过 / 1 有缺口 / 2 参数用法错 / 3 脚本内部错误（别和「有缺口」撞号）。
 // 只依赖 node 内置模块、不 import .claude/harness——引擎坏了这道闸也要能跑。
@@ -149,8 +151,8 @@ function run() {
   const gap = (kind, doc, id, where, detail) => gaps.push({ kind, doc, id, where, detail });
 
   for (const d of docs) {
-    // ④ 结构：规则标题、零规则、代码范围
-    for (const g of structureGaps(d, files)) gap('structure', d.rel, g.id, g.where, g.detail);
+    // ④ 结构：规则标题、零规则、代码范围、数据结构表的代码位置（查文件要项目根）
+    for (const g of structureGaps(d, files, root)) gap('structure', d.rel, g.id, g.where, g.detail);
     // ① 文档现行编号没有测试标它
     for (const [id, line] of d.current) {
       if (!tagged.has(id)) gap('no-test', d.rel, id, `${d.rel}:${line}`, `规则 ${id} 没有任何测试用 rule 标签标它`);
