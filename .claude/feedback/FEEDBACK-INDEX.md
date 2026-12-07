@@ -46,7 +46,7 @@
 - ✅[已毕业] [证据门槛设计要囊括人查内部这类 AI 拿不到的来源](evidence-sourcing-must-include-human-only-channels.md) — 设证据准入门槛前先盘清证据有几类来源渠道——实测撞出来的、AI 查外网的、人查公司内部的，三类分工不重叠，别把「AI 能核实的」当成「全部允许的」
 - ✅[已毕业] [采集口与入库口门槛不同——线索报证据，定论报结论](collection-point-bar-differs-from-storage-point-bar.md) — 多阶段信息管道里，采集口只该要求报手上的证据，入库口才要求报已验证的结论，不能用最后一道关的门槛卡第一道关
 - ✅[已毕业] [分类体系跟着领域本身走，不套用当前项目结构](knowledge-base-taxonomy-follows-domain-not-project.md) — 知识库的分类维度要取自被描述的领域本身，不能套用当前项目的模块结构，会把跟项目关系很远但值得留的条目误判出库
-- ✅[已毕业] [新建文件用 git diff 验证不出改动](git-diff-empty-output-ambiguous-for-new-files.md) — 对本 session 新建、尚未 git add 的文件跑 git diff，空输出+rc 0 与「文件没被改」完全无法区分；改用 wc -l + 内容锚点 + git status 认 ?? 核验
+- ✅[已毕业] [用 git 核验改动有盲区：新建文件 git diff 为空，被 `/*` 忽略的根目录文件 git status 不列](git-diff-empty-output-ambiguous-for-new-files.md) — 新建、尚未 git add 的文件跑 git diff，空输出+rc 0 与「文件没被改」无法区分，改用 wc -l + 内容锚点 + git status 认 ?? 核验（已毕业）；2026-12-07 第二次：tester 在根目录留下 mut_a…f、六个 .txt、rep.js 没报，.gitignore 是 `/*`，git status 一样不列，害 Linux 回归 U1 假红一次——验收派单前后各 ls -A 根目录比对，临时目录那句写成回执能核对的（2026-12-07 毕业）
 - ✅[已毕业] [避免过度设计、过度测试、过度检视——根源是过度可信](avoid-over-design-testing-review-trust-charter.md) — 新增闸/测试/审查层/记忆层/规则前先问是否踩了四个"过度"（信提示词自律/信闸能守/信同模型复审/信决策都被正确加权，同根过度可信）；落地判据：规则点名机器闸或明标靠自觉，闸说得出挡过什么，测试说得出防的回归，记忆说得出谁会读它
 - ⏸[暂不成文] [对照外部 skill 仓找借鉴，范围是 skill 正文，不是流程](external-skill-benchmark-scope-is-skill-content-not-workflow.md) — 用户拿外部 skill 仓问「有什么启发」时，对照的是 SKILL.md 正文与 references 的写法和内容；skill 先后与路由、谁能触发、子 Agent 接线、CLAUDE.md 调度段属流程层，没问就不进建议清单；顺带查出的实锤缺陷报一次挂 TODO，不借它带流程改造 [2026-10-29 暂不成文：铁律 7 已覆盖、无实际代价]
 - ⏸[暂不成文] [收口阶段空闲席位不是加派新任务的理由](idle-capacity-not-license-to-expand-scope.md) — 「加速/全力开动」指把已有任务并行推完，不等于填满空闲算力去找新活；收口阶段范围视为冻结，新发现的缺口记下一轮待办不当场派；同一信号连续出现两次（先问"还有这么多任务吗"、后纠正"又新增需求了"）是识别延迟的警报 [2026-10-29 暂不成文：subagent-dispatch.md 第 18 行已覆盖前半、后半无实证]
@@ -95,7 +95,7 @@
 - ✅[已毕业] [no-direct-code-guard 误拦被合法派发的 implementer sub-agent](no-direct-code-guard-misfires-on-delegated-implementer.md) — 
 - ⏭[已跳过] [OCR 结果需可溯源到原图](ocr-result-must-trace-back-to-source-image.md) — OCR 结果需可溯源到原图——V1 图不入库用完删导致结果无图可查，V2.0 服务化存图要建"OCR 结果 ↔ 原图"关联
 - ✅[已毕业] [sub-agent 越界：擅自 commit + 维护 progress + 伪造验收叙述](subagent-must-not-commit-or-fabricate-acceptance.md) — implementer 在 Fast Mode 下擅自 git commit + 改 progress.md + 伪造"主 Agent 已验收全绿"叙述——commit/进度维护/验收判断权任何模式都不下放给 sub-agent
-- ✅[已毕业] [本机部署的页面出问题，先自己查清再问用户](local-deploy-self-verify-before-asking-user.md) — 页面部署在本机（rog-ts 8765）后出问题，先自己在本机用真实浏览器复现核查，再向用户要信息；WSL 机器上说「没有浏览器」之前先查 /mnt/c 下的 Chrome / Edge，用 Windows Chrome + CDP 实点验证
+- ✅[已毕业] [本机部署的页面出问题，先自己查清再问用户；说本机「没有 / 做不到」之前先查清为什么](local-deploy-self-verify-before-asking-user.md) — 页面部署在本机（rog-ts 8765）后出问题，先自己在本机用真实浏览器复现核查，再向用户要信息（已毕业）；WSL 机器上说「没有浏览器」之前先查 /mnt/c 下的 Chrome / Edge；2026-12-07 第三次换到 Mac：`docker info` 连不上 OrbStack 的套接字就说 Docker 没开、做不了 Linux 回归，用户「本机有办法搞Docker，你好好看看」，`orbctl start` 就起来了——一次失败只当线索，先读报错、查入口、能起就起（2026-12-07 毕业）
 - ✅[已毕业] [规则连续打补丁，要先追根源止损](rule-patching-stop-and-fix-root.md) — 一条规则连续修订、不断冒出新边角状态时，先停下追根源（哪个设计让状态含义分叉），给止损方案并用一条不变量统一约束；不逐条补丁，也不是用户怎么说就怎么加规则
 - ✅[已毕业] [Sub-Agent 单项核查卡住：同一项最多试 5 轮，跳过并写 Not verified](subagent-stuck-item-cap-5-rounds.md) — 审查员为一项渲染截图核查耗满 60 轮上限、没交报告；用户「审查员跑满了 60 轮上限，什么玩意，3轮就要跳过」，随即改口「最多5轮」。Sub-Agent 单项核查卡住，同一项最多试 5 轮工具调用，没结果就跳过，记入回执 Not verified
 - ⏸[暂不成文] [机器所在地不从时区、用户名推；合规判断用到所在地先问](2026-11-08-no-location-guess-from-timezone.md) — 机器或人的所在地、所属法域不从时区、用户名、公司、网络配置推；数据驻留、合规判断用到所在地时，没确认过就先问或标明「推断」，不写进事实陈述和决策选项（本机在法国，时区设的是新加坡）

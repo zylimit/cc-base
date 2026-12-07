@@ -1,6 +1,6 @@
 # Development Plan — 人读文档
 
-> 记录这项框架能力的开发阶段、当前进度和剩余工作。需求来源 docs/readable-spec/Product-Spec.md，架构 docs/readable-spec/Architecture-Design.md，行为契约 docs/readable-spec/phase1-db-contract.md（第一期）、phase2-spec-contract.md（第二期）、phase3-arch-contract.md（第三期）与 phase5-design-contract.md（第五期算法设计）。
+> 记录这项框架能力的开发阶段、当前进度和剩余工作。需求来源 docs/readable-spec/Product-Spec.md，架构 docs/readable-spec/Architecture-Design.md，行为契约 docs/readable-spec/phase1-db-contract.md（第一期）、phase2-spec-contract.md（第二期）、phase3-arch-contract.md（第三期），第五期 phase5-design-contract.md（算法设计）、phase5-test-contract.md（测试设计）、phase5-biz-guide-contract.md（业务入门与上手指南）、phase5-links-contract.md（需求关联）。
 
 ## 开工前置
 
@@ -234,7 +234,8 @@
 **关键文件**：
 - `.claude/scripts/lib/design-rules.mjs` — 从 design-trace.mjs 搬出来的规则与测试标签的认法，两处共用
 - `.claude/scripts/readable/sources/design-docs.mjs`、`render/design.mjs`、`check-design.mjs` — 算法设计这一份
-- `docs/readable-spec/phase5-design-contract.md` — 算法设计的契约；其余四样开工前各起一份
+- `docs/readable-spec/phase5-design-contract.md` — 算法设计的契约；`phase5-test-contract.md`、`phase5-biz-guide-contract.md`、`phase5-links-contract.md` — 测试设计、业务入门与上手指南、需求关联的契约（2026-12-07 起草）
+- `.claude/scripts/readable/pipeline.mjs` — 入口串起各段的那一截（取事实、出页面），Task 5.3 从入口搬出
 
 **Task 清单**：
 - **Task 5.1：算法设计的取事实（REQ-DOC-003）** ✅（2026-12-07） — 规则的认法搬成共用的库、design-trace 行为不变；`build --facts-json` 多出 `designDocs`、`designOrphanTags` 与模块的 `designDocs`；按契约 A、B 节
@@ -245,19 +246,19 @@
   - Business Context：同上；页面上一个字不加不少，规则未成文的照实写，不让推断冒充事实
   - 依赖类型：功能前置＝Task 5.1
   - 证据产生者：HIGH 档——implementer、tester、reviewer
-- **Task 5.3：测试设计（REQ-DOC-008）** — 新的取事实器扫测试文件（分层、个数、规则标签、需求编号），出测试设计的页面与核对；契约开工前另起
+- **Task 5.3：测试设计（REQ-DOC-008）** — 新的取事实器扫测试文件（分层、个数、规则标签、需求编号），出测试设计的页面与核对；按 `phase5-test-contract.md`。分两单：先把入口文件里取事实与出页面那一截搬进 `readable/pipeline.mjs`（入口已 289 行）并取事实，再出页面与核对
   - Business Context：接手团队里 3 个测试；下游实数——后端测试文件 279 个、前端 211 个，提到规则编号的 84 个
   - 依赖类型：功能前置＝Task 5.1（测试标签的认法）
   - 证据产生者：HIGH 档
-- **Task 5.4：业务入门与上手指南（REQ-DOC-010、REQ-DOC-009）** — 口径库与原有上手文档逐块换排，各加一段导读说明（`doc:biz`、`doc:guide`），上手指南带一张「照着跑过没有」的核对单；契约开工前另起
+- **Task 5.4：业务入门与上手指南（REQ-DOC-010、REQ-DOC-009）** — 口径库与原有上手文档逐块换排，各加一段导读说明（`doc:biz`、`doc:guide`），上手指南带一张「照着跑过没有」的核对单；按 `phase5-biz-guide-contract.md`
   - Business Context：用户 2026-11-22「他们必须懂业务知识」「对，要讲业务」；conflation 没有 README
   - 依赖类型：无前置
   - 证据产生者：MEDIUM 档
-- **Task 5.5：需求关联（REQ-DOC-005 的后一半）** — `map.json` 里需求到模块的提议与确认两态，页面上带档位，需求块指纹变了标「待复核」，连不上写「未关联」；契约开工前另起
+- **Task 5.5：需求关联（REQ-DOC-005 的后一半）** — `map.json` 里需求到模块的提议与确认两态，页面上带档位，需求块指纹变了标「待复核」，连不上写「未关联」；按 `phase5-links-contract.md`
   - Business Context：用户「还要关联」；关联错了比没有更糟，每条要说得出依据（架构稿 ADR-4）
   - 依赖类型：无前置
   - 证据产生者：HIGH 档
-- **Task 5.6：技能与流程文字跟上，合成项目上验一遍** — readable-docs 技能、派单模板、报数行怎么读补上这几份；照第四期的办法让没参与的实例只凭技能做一遍
+- **Task 5.6：技能与流程文字跟上，合成项目上验一遍** — readable-docs 技能、派单模板、报数行怎么读补上这几份；照第四期的办法让没参与的实例只凭技能做一遍。另做 #156（REQ-DOC-003 的另一半）：设计详述模板加可选的「数据结构」表（名称、字段、含义、从哪来、到哪去、代码位置）与「主流程」编号步骤，`rules/design-detail.md` 跟着写；算法设计的页面把主流程画成步骤图，design-trace 核数据结构表里的代码位置在不在（用户 2026-12-07「都照办」）
   - Business Context：用户 2026-11-24「我在乎的不是生成的文档，是你的skill」
   - 依赖类型：功能前置＝Task 5.1～5.5
   - 证据产生者：主 Agent 直接写（文档类）并搭夹具验
@@ -266,7 +267,8 @@
 - 合成项目上：有设计详述的出算法设计首页、逐块页与规则表，`check` 不一致 0 条；手改一个字、三个注入点各自被拦下
 - 没有设计详述的项目，整套页面与这一期之前逐字节相同
 - design-trace 的输出与退出码逐字节不变
-- 其余四样的验收标准随各自的契约补进来
+- 测试设计、业务入门与上手指南、需求关联：合成项目上各自 `check` 不一致 0 条，各自的注入点被拦下；项目里没有对应来源的，整套页面与之前逐字节相同（业务入门看口径库与「规则与例外」那一章，上手指南看配置里有没有 `guides`，需求关联看带编号的需求与 `reqLinks`）
+- 需求关联指向已经不存在的需求或模块，`check` 报 `link-dangling`、退出码 1
 
 ---
 
