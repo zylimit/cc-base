@@ -24,7 +24,7 @@ export const NO_CELL = '（没有这一格）';
 // 一格里的链接：isA 认 <a>，hrefs 把它下面每个链接的地址按先后用顿号连起来（没有链接是空串）。
 export const isA = (n) => n.tag === 'a';
 export const hrefs = (n) => findAll(n, isA).map((a) => a.attrs.href ?? '').join('、');
-const clip =(list) => `${list.slice(0, 5).map((x) => `「${x}」`).join('、')}${list.length > 5 ? ` 等 ${list.length} 条` : ''}`;
+const clip = (list) => `${list.slice(0, 5).map((x) => `「${x}」`).join('、')}${list.length > 5 ? ` 等 ${list.length} 条` : ''}`;
 const group = (xs) => { const m = new Map(); for (const x of xs) (m.get(x.key) ?? m.set(x.key, []).get(x.key)).push(x); return m; };
 // 两段字哪里不同：短的整段给出；长的（文件头说明、处理函数的说明）从第一个不同的字起各取一小截，不把几百字打进日志。
 export function differ(got, want) {

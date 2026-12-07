@@ -17,5 +17,7 @@ metadata:
 
 - **复核轮：取文件从遍历换成 `git ls-files -co --exclude-standard -z`**：空格、汉字、换行的路径、quotePath、符号链接、已删文件、根是仓的子目录这几样一般都对；该攻的是登记的子模块与嵌套仓（`-o` 只给一条目录项，里面的测试整批消失，测试全在子模块里时整份不出也不报）、项目自己不是仓而父目录是（父仓的 .gitignore 管到项目）、同一份事实的另一个消费者还在遍历（同页两张表口径走岔）、报错只留 stderr 首行（丢 safe.directory 提示与 index corrupt 那一行）。隐去计数先对契约原句是「按字段」还是「按显示处」，别照自己上一轮的修复建议验。
 
+- **第二次复核（子模块照算、worktree 不算之后）**：按存放处（git common dir）去重是先到先得——`ls-files -co` 先列没跟踪的、后列已跟踪的，`x-wt/` 又排在 `x/` 前（`-` 比 `/` 小），子模块或嵌套仓放在项目里的兄弟 worktree 会抢先被取，真身反被当「另一份检出」丢掉；造「子模块 + `git -C 子模块 worktree add ../子模块-hotfix`」就复现，单测只盖了项目根自己的 worktree（根的存放处预先登记，永远赢）。钩子环境别只信模拟：真 pre-commit 在主工作树只带相对的 `GIT_INDEX_FILE=.git/index`，在 linked worktree 带绝对的 `GIT_DIR=…/worktrees/<名>`——项目是仓库子目录时，继承它的 `git -C 子目录` 把子目录当工作树顶，add -f 跟踪的被排文件消失。`'noAccess'` 这类字符串哨兵放进 `!statOf(…)` 就成了「存在」。「新用例在旧代码上红」逐条验：守新分支的用例在旧代码上本来就绿，牙口改用突变验（删掉那一行判断看它红不红）。
+
 **Why:** 合成夹具上取事实全对、check 0 条，这几类只有跑旧套件、造工作树杂物与改渲染副本才露。
 **How to apply:** 先跑钉旧提交的套件与工作树杂物夹具，再做显示突变，最后才逐条对契约。相关：[[pattern-rule-projection-from-design-docs]] [[pattern-arch-facts-and-display-check]] [[pattern-markdown-chunk-render-zero-loss]]

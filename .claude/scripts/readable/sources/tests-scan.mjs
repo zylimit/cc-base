@@ -7,8 +7,8 @@
 // 「代码」上找（字符串与注释已抹成空格），不另写第三个词法。分层是项目判断，由 notes 读好、校验过交进来，这里不 import notes
 // （架构稿 §3：事实不掺 AI 的话）。一个测试文件都没有时交回 null：这个项目没有测试设计这一份。输出排好序，两次逐字节相同。
 import { spawnSync } from 'node:child_process';
-import { lstatSync, readFileSync } from 'node:fs';
-import { extname, join } from 'node:path';
+import { lstatSync, readFileSync, statSync } from 'node:fs';
+import { extname, join, resolve } from 'node:path';
 import { cmp } from '../model.mjs';
 import { split, Unclosed } from './code-lex.mjs';
 import { assignTests } from '../test-map.mjs';
@@ -110,30 +110,67 @@ function reqMatcher(ids) {
   return new RegExp(`(?<![A-Za-z0-9_-])(?:${alt})(?![A-Za-z0-9_-])`, 'g');
 }
 
-// 只算项目自己的文件（A 节）：root 在 git 工作树里时取 git 认的那批——已跟踪的，加上没跟踪、也没被 .gitignore 排掉的（ls-files -co
-// --exclude-standard；-z 切分，不走 shell）。虚拟环境、.tox、构建产物这类被排掉的目录里的测试不算，入库的页面不随本机多出来的目录变。
-// 之后照遍历的口径再筛：跳过的两张表（任意深度的 SKIP_ANY、只在项目根的 SKIP_ROOT），只留磁盘上在的普通文件（已跟踪而删掉了的、符号链接，
-// 遍历也不收）。git 不在（ENOENT）或者 root 不在工作树里，照遍历（design-rules 的 listFiles，design-trace 用的那一份）；别的失败
-// （safe.directory 这一类）直接报错，不悄悄退回遍历——退回了，页面就随机器变。
-const GIT = { shell: false, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024, env: { ...process.env, LC_ALL: 'C' } };
-const isTest = (f) => CODE_EXT.has(extname(f)) && isTestFile(f);
-const own = (f) => { const p = f.split('/'); return !p.slice(0, -1).some((s) => SKIP_ANY.has(s)) && !(p.length > 1 && SKIP_ROOT.has(p[0])); };
-function testFiles(root) {
-  const git = (...args) => spawnSync('git', ['-C', root, ...args], GIT);
-  const at = git('rev-parse', '--is-inside-work-tree');
-  if (at.error?.code === 'ENOENT' || (at.status === 0 && at.stdout.trim() === 'false') || (at.status !== 0 && /not a git repository/.test(at.stderr ?? ''))) {
-    return listFiles(root).filter(isTest);
-  }
-  const ls = at.status === 0 ? git('ls-files', '-co', '--exclude-standard', '-z') : at;
-  if (ls.error || ls.status !== 0) {
-    throw new Error(`测试设计：取 git 认的文件失败（${ls.error ? ls.error.message : `git 退出码 ${ls.status}：${String(ls.stderr).trim().split('\n')[0]}`}）`);
-  }
-  return [...new Set(ls.stdout.split('\0'))].filter((f) => f && isTest(f) && own(f) && lstatSync(join(root, f), { throwIfNoEntry: false })?.isFile());
-}
-
-// 文件本身读不了的（没有读权限，B 节）：cases 为 null、rules 与 reqs 为空数组，记进「读不出用例的文件」、页面上看得见，不让整次生成失败。
+// 文件读不了的（文件或它所在的目录没有读权限，B 节）：cases 为 null、rules 与 reqs 为空数组，记进「读不出用例的文件」、页面上看得见，不让整次生成失败。
 // 只兜读权限这一种，别的读错照常抛。
 const noAccess = (e) => e?.code === 'EACCES' || e?.code === 'EPERM';
+
+// 只算项目自己的文件（A 节）：root 在 git 工作树里时取 git 认的那批——已跟踪的，加上没跟踪、也没被 .gitignore 排掉的（ls-files -co
+// --exclude-standard；-z 切分，不走 shell）。虚拟环境、.tox、构建产物这类被排掉的目录里的测试不算，入库的页面不随本机多出来的目录变。
+// 登记的子模块、没被排掉的嵌套仓库，各按它自己的 git 取同一批（repoFiles 一层层往里取），路径写成从项目根算起的；同一个仓库的另一份检出
+// （项目里 git worktree add 出来的目录）不算——它是同一套测试的第二份，算进来文件数翻倍，还把临时分支的测试写进入库的页面。
+// 之后照遍历的口径再筛：跳过的两张表按从项目根算起的路径判（任意深度的 SKIP_ANY、只在项目根的 SKIP_ROOT），只留磁盘上在的普通文件（已跟踪而删掉了的、
+// 符号链接，遍历也不收）；所在目录读不了的（lstat 抛 EACCES / EPERM）照收，到 extract 里按读不出用例算。git 不在（ENOENT）或者 root 不在工作树里，
+// 照遍历（design-rules 的 listFiles，design-trace 用的那一份）；别的失败（safe.directory 不对、索引坏了这一类，子模块与嵌套仓里的同样）抛 GitFailed，
+// 不悄悄退回遍历——退回了，页面就随机器变。
+export class GitFailed extends Error {}
+const GIT = { shell: false, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024, env: { ...process.env, LC_ALL: 'C' } };
+// 在 git 钩子里调用时，环境里带着 GIT_DIR、GIT_INDEX_FILE 这类：项目根那一次照旧继承（提交钩子里它读的正是要提交的那份索引）；对子模块与嵌套仓
+// 跑的每一次 git 先去掉这一批指向仓库位置的变量（git 的 githooks 文档对钩子里操作别的仓库就是这么要求的），不然读的是伞仓的索引。
+// 不照 rev-parse --local-env-vars 整张清：GIT_CONFIG_COUNT / KEY / VALUE 与 GIT_CONFIG_PARAMETERS 留着，环境变量给的 safe.directory 靠它们，
+// git 自己进子模块时也留着这两样。
+const REPO_VARS = new Set(['GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE', 'GIT_COMMON_DIR', 'GIT_OBJECT_DIRECTORY', 'GIT_ALTERNATE_OBJECT_DIRECTORIES', 'GIT_PREFIX', 'GIT_IMPLICIT_WORK_TREE']);
+const SUB = { ...GIT, env: Object.fromEntries(Object.entries(GIT.env).filter(([k]) => !REPO_VARS.has(k))) };
+const git = (dir, sub, ...args) => spawnSync('git', ['-C', dir, ...args], sub ? SUB : GIT);
+const isTest = (f) => CODE_EXT.has(extname(f)) && isTestFile(f);
+const own = (f) => { const p = f.split('/'); return !p.slice(0, -1).some((s) => SKIP_ANY.has(s)) && !(p.length > 1 && SKIP_ROOT.has(p[0])); };
+// 报错带上 git 报错的全文（修法提示常在第一行之后，只留第一行就丢了），由入口打一行起头、不打调用栈；子模块、嵌套仓里出的错点名是哪个仓库。
+function gitFailed(r, repo) {
+  const why = r.error ? r.error.message : r.status === null ? `git 被信号 ${r.signal} 终止` : `git 退出码 ${r.status}`, said = String(r.stderr ?? '').trim();
+  return new GitFailed(`测试设计：取 git 认的文件失败（${why}）${repo ? `，出错的是项目里的 ${repo} 这个仓库` : ''}${said ? `\n${said}` : ''}`);
+}
+// lstat：不在交回 undefined，所在目录读不了交回 'noAccess'，别的错照常抛。
+const statOf = (p) => { try { return lstatSync(p, { throwIfNoEntry: false }); } catch (e) { if (noAccess(e)) return 'noAccess'; throw e; } };
+// 一个仓库的存放处（rev-parse --git-common-dir）是哪一个：同一个仓库的几份检出（git worktree add 出来的）共用一个，子模块的在父仓 .git/modules/<名> 下、
+// 与父仓的不同。交回的相对路径是相对 -C 那个目录的，照它解析成绝对路径（不用 --path-format=absolute，那要 git 2.31 以上）；比设备号与 inode、
+// 不比路径的字，符号链接、大小写、相对与绝对的写法都不碍事。
+const storeId = (dir, store) => { const s = statSync(resolve(dir, store.trim()), { bigint: true }); return `${s.dev}:${s.ino}`; };
+// 一个仓库里 git 认的测试文件，路径从项目根算起，收进 out（repo 是这个仓库在项目里的位置，项目根是 ''；taken 是已经取过的仓库的存放处，项目根的打头）。
+// 父仓的清单里，登记的子模块是一条目录项（backend），没跟踪的嵌套仓是带结尾斜杠的一条（nested/）：里面有 .git、存放处还没取过的照这个办法往里取；
+// 存放处取过了的是同一个仓库的另一份检出，不取（项目根自己是一份 linked worktree 时，它底下同一个仓库的别的检出同样不取）；没有 .git 的
+// （子模块没取出来，只剩一个空目录）没有文件可算；整个落在跳过的目录里的（own(`${f}/-`) 不成立）不往里取，取出来也全被筛掉。
+function repoFiles(root, repo, out, taken) {
+  const ls = git(join(root, repo), repo !== '', 'ls-files', '-co', '--exclude-standard', '-z');
+  if (ls.error || ls.status !== 0) throw gitFailed(ls, repo);
+  for (const e of new Set(ls.stdout.split('\0'))) {
+    if (!e) continue;
+    const f = repo ? `${repo}/${e.replace(/\/$/, '')}` : e.replace(/\/$/, ''), st = statOf(join(root, f));
+    if (st === 'noAccess' || st?.isFile()) { if (isTest(f)) out.push(f); continue; }
+    if (!st?.isDirectory() || !own(`${f}/-`) || !statOf(join(root, f, '.git'))) continue;
+    const cd = git(join(root, f), true, 'rev-parse', '--git-common-dir');
+    if (cd.error || cd.status !== 0) throw gitFailed(cd, f);
+    const id = storeId(join(root, f), cd.stdout);
+    if (!taken.has(id)) { taken.add(id); repoFiles(root, f, out, taken); }
+  }
+  return out;
+}
+function testFiles(root) {
+  const at = git(root, false, 'rev-parse', '--is-inside-work-tree', '--git-common-dir'), [inside, store] = String(at.stdout ?? '').split('\n');
+  if (at.error?.code === 'ENOENT' || (at.status === 0 && inside.trim() === 'false') || (at.status !== 0 && /not a git repository/.test(at.stderr ?? ''))) {
+    return listFiles(root).filter(isTest);
+  }
+  if (at.error || at.status !== 0) throw gitFailed(at, '');
+  return [...new Set(repoFiles(root, '', [], new Set([storeId(root, store)])))].filter(own);
+}
 
 // map：notes.loadMap 校验过的 testLayers（{layers, problems}）；spec：需求规格的事实（没配是 null）；designDocs：算法设计那一份已取好的事实。
 // 交回 {files, layers, unlayered, problems, byReq, byDesign}（B 节的形状），或 null。

@@ -41,6 +41,7 @@ import { join } from 'node:path';
 import { cmp } from './readable/model.mjs';
 import { cmdInit, cmdSuggest } from './readable/init.mjs';
 import { SpecLoss } from './readable/sources/md-blocks.mjs';
+import { GitFailed } from './readable/sources/tests-scan.mjs';
 import { ConfigError, loadConfig, putNotes, confirmNotes, dropNotes, pendingList } from './readable/notes.mjs';
 import { collect, loadFacts, pages, tallies } from './readable/pipeline.mjs';
 import { OUT, publish } from './readable/render/publish.mjs'; // 原子落盘归 render 模块（契约 C 节），入口只调用它
@@ -218,5 +219,7 @@ try {
   else if (e instanceof CheckFailed) { console.error(`readable-docs: ${e.message}`); process.exitCode = 3; }
   // 需求规格切块的还原自检不过（第二期契约 B 节）：点名哪一行对不上，退出码 3，什么都不出。
   else if (e instanceof SpecLoss) { console.error(`readable-docs: ${e.message}`); process.exitCode = 3; }
+  // 测试设计取 git 认的文件失败（第五期测试契约 A 节）：报错带上 git 报错的全文（修法提示在里面），不打调用栈，退出码 3。
+  else if (e instanceof GitFailed) { console.error(`readable-docs: ${e.message}`); process.exitCode = 3; }
   else { console.error(`readable-docs: 脚本自身出错：${e?.stack || e}`); process.exitCode = 3; }
 }

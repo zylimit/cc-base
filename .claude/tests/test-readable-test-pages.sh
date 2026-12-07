@@ -10,7 +10,7 @@ PIN=31a9824   # 测试设计这一份之前的最后一个提交：「没有测�
 echo "===== test-readable-test-pages ====="
 if ! command -v node >/dev/null 2>&1; then echo "SKIPPED: 无 node，未执行 != 通过。"; exit 0; fi
 [ -f "$ENGINE" ] || { echo "  [FAIL] 缺被测脚本：$ENGINE" >&2; exit 1; }
-TMP=$(mktemp -d); trap 'rm -rf "${TMP:?}"' EXIT
+TMP=$(mktemp -d); trap 'chmod -R u+rwx "${TMP:?}" 2>/dev/null; rm -rf "${TMP:?}"' EXIT   # 读不了的那几例万一半路断了，先放回权限再删
 PASS=0; FAIL=0; SKIP=0; export IP="10.0.0.$((4 + 1))" PW="pw$((6 * 7))fake"   # 内网地址与假口令运行时拼：地址放进用例名、命令、路径，口令放进带口令的地址（协议头、@ 分开拼；隐去换掉整段「用户:口令」），测隐去
 eq() { if [ "$2" = "$3" ]; then PASS=$((PASS + 1)); printf '  [PASS] %s\n' "$1"; else FAIL=$((FAIL + 1)); printf '  [FAIL] %s\n' "$1"; fi; printf '         EXPECT %s\n         GOT    %s\n' "$2" "$3"; }
 skip() { SKIP=$((SKIP + 1)); printf '  [SKIPPED] %s\n' "$1"; }
@@ -131,14 +131,17 @@ tm "$B" test/index.html 'h.replace(/<span data-k="byDir">[^<]*<\/span>/,"")' "�
 tm "$B" test/layer-backend-tests.html 'h.replace(/(<h1 data-section="title"><span data-k="title">)[^<]*/,"$1改过的层名")' "层页 h1 的层名" 标题 'data-k="title"'
 
 # 21 打死：读不了的文件让整次生成失败 / 读不出的两种说法混了（B 节、D 节「每层一页」、F 节「读不了的文件」）
-if [ "$(id -u)" = 0 ]; then skip "读不了的文件：以 root 跑（id -u 为 0），chmod 000 挡不住 root 读，造不出读不了的文件；未执行 != 通过"
-else U="$TMP/u"; cp -r "$F0" "$U"; chmod 000 "$U/backend/tests/unit/test_big.py"; bd "$U"; ck "$U"; fj "$U" "$TMP/fu.json"
-  eq "读不了的文件（chmod 000 一个 pytest 测试文件）：build 0、check 0；事实里它 cases 为 null、rules 与 reqs 为空；层页上它写「这个文件读不出用例」，同页 shell 文件写「这类文件读不出用例」，各层页与事实相符" "0|0|null,[],[]|run.sh=这类文件读不出用例;test_big.py=这个文件读不出用例|" \
-    "$RB|$RC|$(nj 'const f=H.T(A[2]).files.find(x=>x.file.endsWith("test_big.py")),h=H.rd(A[1]+"/docs/readable/test/layer-backend-tests.html");console.log(String(f.cases)+","+JSON.stringify(f.rules)+","+JSON.stringify(f.reqs)+"|"+H.rows(H.sec(h,"files")).map(r=>r.k.split("/").pop()+"="+H.ks(r.h,"unreadable").join()).join(";")+"|"+H.lp(A[1],A[2]).split("|")[0])' "$U" "$TMP/fu.json")"; fi
+for v in 文件 所在目录; do if [ "$(id -u)" = 0 ]; then skip "读不了的${v}：以 root 跑（id -u 为 0），chmod 000 挡不住 root 读，造不出来；未执行 != 通过"; continue; fi
+  U="$TMP/u${v}"; cp -r "$F0" "$U"; X="$U/backend/tests/unit/test_big.py"; [ "${v}" = 文件 ] || { git -C "$U" init -q; git -C "$U" add -A; X=${X%/*}; }; chmod 000 "$X"; bd "$U"; ck "$U"; fj "$U" "$TMP/fu.json"; chmod 755 "$X"
+  eq "读不了的${v}（chmod 000 一个 pytest 测试文件$([ "${v}" = 文件 ] || echo '所在的目录，文件在 git 里已跟踪')）：build 0、check 0；事实里它 cases 为 null、rules 与 reqs 为空；层页上它写「这个文件读不出用例」，同页 shell 文件写「这类文件读不出用例」，各层页与事实相符" "0|0|null,[],[]|run.sh=这类文件读不出用例;test_big.py=这个文件读不出用例|" \
+    "$RB|$RC|$(nj 'const f=H.T(A[2]).files.find(x=>x.file.endsWith("test_big.py")),h=H.rd(A[1]+"/docs/readable/test/layer-backend-tests.html");console.log(String(f.cases)+","+JSON.stringify(f.rules)+","+JSON.stringify(f.reqs)+"|"+H.rows(H.sec(h,"files")).map(r=>r.k.split("/").pop()+"="+H.ks(r.h,"unreadable").join()).join(";")+"|"+H.lp(A[1],A[2]).split("|")[0])' "$U" "$TMP/fu.json")"; done
 
-# 22 打死：git 别的失败时悄悄退回遍历 / 半路失败动了原有页面（A 节）
-G="$TMP/g"; cp -r "$F0" "$G"; git -C "$G" init -q; bd "$G"; GB=$RB; HG=$(hs "$G"); printf 'garbage' >"$G/.git/index"; GE=0; nd build --root "$G" >"$TMP/g.out" 2>&1 || GE=$?
-eq "git 别的失败（.git/index 写坏）：build 退出码 3，报「测试设计：取 git 认的文件失败」，原有页面不动（写坏之前在 git 里 build 为 0）" "0|3|y|same" "$GB|$GE|$(yn grep -qF '测试设计：取 git 认的文件失败' "$TMP/g.out")|$(sm "$HG" "$(hs "$G")")"
+# 22 打死：git 别的失败时悄悄退回遍历 / 报错丢了 git 的全文、打了调用栈 / 半路失败动了原有页面（A 节）
+G="$TMP/g"; cp -r "$F0" "$G"; git -C "$G" init -q; bd "$G"; GB=$RB; HG=$(hs "$G"); printf 'garbage%.0s' 1 2 3 4 5 6 >"$G/.git/index"; GE=0; nd build --root "$G" >/dev/null 2>"$TMP/g.err" || GE=$?
+git -C "$G" ls-files -co --exclude-standard >/dev/null 2>"$TMP/g.git" || true   # 写坏够 32 字节 git 才报两行（error: bad signature… 与 fatal: index file corrupt）；短了只报一行 fatal，「只留第一行」验不出
+eq "git 别的失败（.git/index 写坏）：build 退出码 3，报「测试设计：取 git 认的文件失败」，原有页面不动（写坏之前在 git 里 build 为 0）" "0|3|y|same" "$GB|$GE|$(yn grep -qF '测试设计：取 git 认的文件失败' "$TMP/g.err")|$(sm "$HG" "$(hs "$G")")"
+eq "同一次失败的 stderr 带上 git 报错的全文（git 自己报的每一行都在，其中有 fatal 那一行），不报「脚本自身出错」、不打调用栈（没有空白加 at 开头的行）" "y||n|n" \
+  "$(yn grep -q '^fatal: ' "$TMP/g.git")|$(while IFS= read -r l; do grep -qF -- "$l" "$TMP/g.err" || printf '缺「%s」' "$l"; done <"$TMP/g.git")|$(yn grep -qF 脚本自身出错 "$TMP/g.err")|$(yn grep -qE '^[[:space:]]+at ' "$TMP/g.err")"
 
 # 23 打死：层层确认了表头不标已确认 / 折叠边界差一（多于 5、多于 30）/ 隐去按种类不按次数、同一处同一项没并成一行（D 节）
 R2="$TMP/r2"; R=$R2; SL=':'; SL="$SL//"; AT='@'; mkdir -p "$R/py"; w Product-Spec.md '# 规格' '' '## 1. 需求' '' '- [REQ-X-05] 恰五个' '- [REQ-X-06] 恰六个'
@@ -149,6 +152,12 @@ RO=0; nd build --root "$R" >"$TMP/r2.out" 2>&1 || RO=$?; ck "$R"; fj "$R" "$TMP/
 eq "层层确认、恰在折叠边界、同一个文件里两条同名用例带同一个假口令：build 0、check 0；表头与两行都标「人已确认」；需求 5 个文件不收、6 个收，用例 30 条不收、31 条收（首页、需求表、层页都与事实相符）；build 报「隐去 2 处」，首页写「隐去了 2 处」、清单并成一行处数 2，页面上搜不到那串假口令" \
   "0|0||9,2,69,0|0,0|人已确认/人已确认,人已确认#|REQ-X-05=5,REQ-X-06=6#|web=7,py=2|y|y|n" \
   "$RO|$RC|$(nj 'console.log(H.ix(A[1],A[2])+"#"+H.rq(A[1],A[2])+"#"+H.lp(A[1],A[2]))' "$R2" "$TMP/fr2.json")|$(yn grep -qE '测试设计的页面：.*；隐去 2 处' "$TMP/r2.out")|$(nj 'const h=H.rd(A[1]+"/docs/readable/test/index.html"),s=H.spans(h,"role").find(x=>x[2].includes("notice")),N=s?H.txt(h.slice(s[0],s[1])):"";console.log(N.startsWith("隐去了 2 处")&&/web\/pay\.test\.js 用例名 2$/.test(N)?"y":"n "+N.slice(-60))' "$R2")|$(yn grep -rqF "$PW" "$R2/docs/readable")"
+
+# 24 打死：同一个路径显示几次就记几处（D 节「一个字段一处」、F 节末条）。路径段里放运行时拼的内网地址
+R="$TMP/r3"; w Product-Spec.md '# 规格' '' '## 1. 需求' '' '- [REQ-Y-01] 甲' '- [REQ-Y-02] 乙'; w "web/$IP/a.test.js" "test('a', () => {}); // REQ-Y-01 REQ-Y-02"; nd init --root "$R" >/dev/null 2>&1 || true
+RO=0; nd build --root "$R" >"$TMP/r3.out" 2>&1 || RO=$?
+eq "带隐去的路径 web/〔已隐去〕/a.test.js 提到两条需求：页面上显示 3 次（需求表 2、层页文件清单 1），隐去清单这一项只记 1 处、首页写「隐去了 1 处」，build 报的「隐去 1 处」与之相符" "0|3|y|y" \
+  "$RO|$(nj 'const p=A[1]+"/docs/readable/test/",h=H.rd(p+"index.html"),f="web/〔已隐去〕/a.test.js",s=H.spans(h,"role").find(x=>x[2].includes("notice")),N=s?H.txt(h.slice(s[0],s[1])):"";console.log(H.ks(H.sec(h,"reqs"),"file").filter(x=>x===f).length+H.rows(H.sec(H.rd(p+"layer-web.html"),"files")).filter(r=>r.k===f).length+"|"+(N.startsWith("隐去了 1 处")&&N.endsWith(f+" 路径 1")?"y":"n："+N.slice(0,8)+"…"+N.slice(-24)))' "$R")|$(yn grep -qE '测试设计的页面：.*；隐去 1 处' "$TMP/r3.out")"
 
 # 19 打死：没有测试文件时整套页面多出东西 / 有测试文件时测试设计以外的页面被带着改了
 OLD="$TMP/old"; mkdir -p "$OLD"

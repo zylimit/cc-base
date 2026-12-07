@@ -27,7 +27,7 @@ const ids = (list, key) => (list.length ? list.map((x) => idCode(x, key)).join('
 const unread = (kind) => (kind === 'pytest' || kind === 'js' ? '这个文件读不出用例' : '这类文件读不出用例');
 function cases({ cases: list, kind }) {
   if (list === null) return `<span class="muted" data-k="unreadable">${unread(kind)}</span>`;
-  const ul =(xs) => `<ul class="pairs">${xs.map((x) => `<li><code data-k="case">${esc(x)}</code></li>`).join('\n')}</ul>`, rest = list.slice(CASE_TOP);
+  const ul = (xs) => `<ul class="pairs">${xs.map((x) => `<li><code data-k="case">${esc(x)}</code></li>`).join('\n')}</ul>`, rest = list.slice(CASE_TOP);
   return `<span data-k="count">${list.length}</span> 条${list.length ? ul(list.slice(0, CASE_TOP)) : ''}${rest.length ? `\n${folded(`还有 ${rest.length} 条`, ul(rest))}` : ''}`;
 }
 

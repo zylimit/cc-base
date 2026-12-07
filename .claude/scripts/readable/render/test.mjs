@@ -30,10 +30,11 @@ const BY_DIR = '这是<span data-k="byDir">按目录分的，还没有项目判�
   + `直接放在项目根下的归「项目根」。层名是那个目录的路径，「怎么跑」都是「未写明」。要按单元、接口、端到端这样分、写明怎么跑，在 <code>${MAP}</code> 里写 <code>testLayers</code>。`;
 const STALE_WHY = '写完之后层的清单（层的 id、标题、怎么跑）变了，这段导读可能已经过期'; // C 节：指纹只算层的清单
 
-// 页面用的副本：凡取自来源的字过隐去，换掉的记下在哪、几处——处数按上页面的次数加（同一个文件里两条同名的用例各算一处，同算法设计），
-// 同一处的同一项并成一行；memo 只缓存隐去的结果（同一串字只隐去一次），不挡计数。传进来的事实不动。
+// 页面用的副本：凡取自来源的字过隐去，换掉的记下在哪、几处——处数按来源里的一处一处记（一个字段一处，契约 D 节，同算法设计）：同一个路径
+// 在文件清单、需求表、没归层的那段各显示一次只记 1 处（counted 挡掉再显示的），同一个文件里两条同名的用例各记 1 处；同一处的同一项并成一行。
+// memo 只缓存隐去的结果（同一串字只隐去一次），不挡计数。传进来的事实不动。
 function view(facts) {
-  const seen = new Map(), memo = new Map();
+  const seen = new Map(), memo = new Map(), counted = new Set();
   const r = (s, where, what) => {
     const o = memo.get(s) ?? memo.set(s, redact(s)).get(s);
     if (o.hits) {
@@ -42,7 +43,7 @@ function view(facts) {
     }
     return o.text;
   };
-  const P = (p) => r(p, p, '路径'), t = facts.tests, n = facts.notes?.['doc:test'];
+  const P = (p) => (counted.has(p) ? memo.get(p).text : (counted.add(p), r(p, p, '路径'))), t = facts.tests, n = facts.notes?.['doc:test'];
   return {
     files: t.files.map((f) => ({ file: P(f.file), layer: f.layer, kind: f.kind, cases: f.cases && f.cases.map((c) => r(c.name, f.file, '用例名')),
       rules: f.rules.map((x) => r(x, f.file, '规则编号')), reqs: f.reqs.map((x) => r(x, f.file, '需求编号')) })),

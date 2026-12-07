@@ -6,4 +6,5 @@
 - [Git Bash 进程测试坑](windows-gitbash-process-tests.md) — kill 杀不动原生进程、/PID 被路径转换、SIGTERM 是硬杀、双层垫片在 Linux 上验 win32 分支（CI 已不跑 Windows .sh）
 - [取事实测试写法](readable-arch-facts-tests.md) — 路由夹具要补挂载文件、旧脚本验红、HEAD 无 why 字段、夹具要连 scripts/lib 一起拷、变量后跟全角字符写 ${VAR}、JSONERR 别冒充红因、页面缺席别让 set -eu 半路中断、mac 无 sha256sum 用 cksum、渲染与核对三处同坏才验得出读页面的牙、测试设计的隐去要四处同废、折叠阈值与隐去计数只有测试守着
 - [阈值与零输出断言](threshold-and-quiet-assertions.md) — 参照别取会被被测缺陷污染的整仓基线、零输出连 rc 判且夹具自证进了改动集、doctor 测试收 $1 而同步闸测试要拷三样成 .claude 形状验牙、哈希哨兵 none 两边相等别判 same
-- [地板闸平表补测](floor-gate-table-tests.md) — 多行命令走 fd 3 平表、glob 代替字面测 heredoc 边界、无害孪生隔离探针、假凭据运行时拼、撇号吞行是切词器易碎区
+- [地板闸平表补测](../../../docs/agent-notes/tester/floor-gate-table-tests.md) — 多行命令走 fd 3 平表、glob 代替字面测 heredoc 边界、无害孪生隔离探针、假凭据运行时拼、撇号吞行是切词器易碎区
+- [git 夹具测试写法](git-fixture-tests.md) — 坏 index 够 32 字节才报两行、子模块与 worktree 夹具怎么建、钩子环境读错子仓要 add -f 的被排文件才露馅、git 进子模块留着配置类变量

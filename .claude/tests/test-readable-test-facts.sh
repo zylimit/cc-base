@@ -120,5 +120,25 @@ cp -r "$G" "$TMP/g3"; rm -rf "${TMP:?}/g3/.git"; fj "$TMP/g3" "$TMP/g3.json"
 eq "只取 git 认的文件：.gitignore 排掉的 env/、.tox/ 里的不算，add -f 强加的算，没跟踪也没排掉的算，已跟踪而磁盘上删了的不算；找不到 git（PATH 里只有 node）build 0、照遍历；同一夹具去掉 .git 也照遍历（env/、.tox/ 里的都算）" \
   "0:env/vendor/test_f.py,tests/test_k.py,tests/test_u.py#0:$TV#$TV" "$G1:$(fl "$TMP/g1.json")#$G2:$(fl "$TMP/g2.json")#$(fl "$TMP/g3.json")"
 
+# 14 打死：子模块与没被排掉的嵌套仓里的测试漏了 / 路径没从项目根算起 / 父仓或子模块自己的 .gitignore 排掉的混进来 / 子模块里 add -f 跟踪的被排文件漏了 / 没取出来的子模块出东西（A 节、F 节）
+R="$TMP/sub"; w tests/test_api.py 'def test_a(): pass'; w .gitignore 'tmp/'; w tmp/test_keep.py 'def test_k(): pass'; git -C "$R" init -q; git -C "$R" add -A; git -C "$R" add -f tmp/test_keep.py; git -C "$R" -c user.name=t -c user.email=t@example.test commit -qm s
+R="$TMP/um"; w tests/test_base.py 'def test_b(): pass'; w .gitignore 'ign/'; w nested/tests/test_n.py 'def test_n(): pass'; w ign/tests/test_x.py 'def test_x(): pass'; nd init --root "$R"
+for d in "" nested ign; do git -C "$R/$d" init -q; done; for s in backend ui; do git -C "$R" -c protocol.file.allow=always submodule add -q "$TMP/sub" "$s" >/dev/null 2>&1; done
+git -C "$R" submodule deinit -q -f ui >/dev/null 2>&1; w backend/tmp/test_t.py 'def test_t(): pass'; fj "$R" "$TMP/um.json"
+eq "子模块与嵌套仓：伞仓自己的 tests/test_base.py、登记的子模块 backend 里的 tests/test_api.py（路径从项目根算起）、子模块里被它自己 .gitignore 罩住却 add -f 跟踪了的 backend/tmp/test_keep.py、没登记也没被排掉的嵌套仓 nested 里的都算；父仓 .gitignore 排掉的嵌套仓 ign、子模块自己 .gitignore 排掉的 backend/tmp/test_t.py、没取出来的子模块 ui（空目录）都不算（夹具自证：backend 真取出来了、ui 里真没东西、test_keep.py 随子模块的提交检出来了）" \
+  "0:backend/tests/test_api.py,backend/tmp/test_keep.py,nested/tests/test_n.py,tests/test_base.py#yny" "$FRC:$(fl "$TMP/um.json")#$([ -f "$R/backend/tests/test_api.py" ] && echo y || echo n)$([ -e "$R/ui/tests" ] && echo y || echo n)$([ -f "$R/backend/tmp/test_keep.py" ] && echo y || echo n)"
+
+# 15 打死：项目里 git worktree add 出来的同一个仓库的另一份检出被当成嵌套仓算进来（A 节、F 节）
+R="$TMP/wt"; w tests/test_a.py 'def test_a(): pass'; nd init --root "$R"; git -C "$R" init -q; git -C "$R" add tests/test_a.py
+git -C "$R" -c user.name=t -c user.email=t@example.test commit -qm a; git -C "$R" worktree add -q wt-feature >/dev/null 2>&1; fj "$R" "$TMP/wt.json"
+eq "worktree 不算：项目根下 git worktree add 出来的 wt-feature（没进 .gitignore）是同一个仓库的另一份检出，里面的 tests/test_a.py 不算，只算项目根的 tests/test_a.py（夹具自证：wt-feature 登记成了 worktree、里面真有 tests/test_a.py）" \
+  "0:tests/test_a.py#1y" "$FRC:$(fl "$TMP/wt.json")#$(git -C "$R" worktree list | grep -c '/wt-feature ')$([ -f "$R/wt-feature/tests/test_a.py" ] && echo y || echo n)"
+
+# 16 打死：在 git 钩子里调用（环境里带着 GIT_DIR、GIT_INDEX_FILE）时，子模块那次 git 继承了它们、读的是伞仓（A 节、F 节）。子仓自己的文件照样当「没跟踪」列得出来，
+# 只有被它自己 .gitignore 罩住、却 add -f 跟踪了的 test_keep.py 会因此少掉——#14 夹具里放它就是为了这条
+U="$TMP/um"; HR=0; env -u CLAUDE_PROJECT_DIR GIT_DIR="$U/.git" GIT_INDEX_FILE="$U/.git/index" node "$ENGINE" build --facts-json --root "$U" >"$TMP/uh.json" 2>/dev/null || HR=$?
+eq "钩子环境（带 GIT_DIR=伞仓/.git 与 GIT_INDEX_FILE=伞仓/.git/index，模拟在 git 钩子里调用）跑 #14 那份夹具：结果与不带时相同，子模块 backend 里的 tests/test_api.py 与 add -f 跟踪的 tmp/test_keep.py 照算、路径从项目根算起" \
+  "0:backend/tests/test_api.py,backend/tmp/test_keep.py,nested/tests/test_n.py,tests/test_base.py" "$HR:$(fl "$TMP/uh.json")"
+
 echo "----- test-readable-test-facts: PASS=$PASS FAIL=$FAIL SKIPPED=$SKIP -----"
 [ "$FAIL" -eq 0 ]
