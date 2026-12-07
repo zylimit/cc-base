@@ -239,18 +239,24 @@ conflation 的 schema.sql 有 77 条 CREATE、117 条 ADD COLUMN，另有 17 个
 ```
 框架仓（随框架分发）
 .claude/scripts/readable-docs.mjs      入口
+.claude/scripts/readable/pipeline.mjs  属 cli：入口串起各段的那一截（取事实、出页面、报事实的数）
 .claude/scripts/readable/model.mjs
 .claude/scripts/readable/sources/      md-blocks / sql-ddl / code-scan / tests-scan
 .claude/scripts/readable/links.mjs
 .claude/scripts/readable/notes.mjs
+.claude/scripts/readable/notes-test.mjs  属 notes：测试设计的导读 doc:test（绑定的来源切片、pending 给的上下文），map.json 里 testLayers 的读与校验经它转给 notes.mjs
+.claude/scripts/readable/test-map.mjs  map.json 的 testLayers：逐条校验、把测试文件归到层（判法同 arch-map.mjs 那一份；取事实的 tests-scan 与 notes 都引它）
 .claude/scripts/readable/render/       每类文档一个文件，加共用版式
+.claude/scripts/readable/render/test.mjs  属 render：测试设计首页（报数、导读、分层一览、需求与规则由哪些测试守着）
+.claude/scripts/readable/render/test-layer.mjs  属 render：测试设计每层一页（每个文件的用例、标的规则、提到的需求）
 .claude/scripts/readable/check.mjs
+.claude/scripts/readable/check-test.mjs  属 check：测试设计各页按读回标记读回来，与事实逐行比
 .claude/skills/readable-docs/          什么时候跑、待办怎么补、说明怎么写
 
 装了框架的项目里
 docs/readable/                         生成的页面（入库，不手改）
 docs/readable-src/config.json          来源在哪：建表文件按执行顺序、代码根、测试规则、Spec 路径、忽略项
-docs/readable-src/map.json             项目判断：细分模块表、表的分组、动态表名的归属、需求关联（提议 / 已确认）
+docs/readable-src/map.json             项目判断：细分模块表、表的分组、动态表名的归属、需求关联、测试的分层 testLayers（提议 / 已确认）
 docs/readable-src/notes/               AI 写的说明，一页一个文件
 ```
 

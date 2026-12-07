@@ -17,6 +17,8 @@
 // 有模块又配了现有的架构文档（archDocs）的，每一份照需求规格那一项比（check-spec.mjs 的 archDocsFacts），build 落盘前的自检也跑。
 // 有设计详述的再多一项（第五期契约 E 节，check-design.mjs）：每份逐块零丢失、算法设计首页与规则表的行、架构模块页「设计详述：」那一行，
 // kind 以 design- 开头，build 落盘前的自检也跑；注入点 design-doc-render、design-rule-drop、design-module-flip 在 render/design.mjs 与 render/design-rules.mjs，由这一项拦下。
+// 有测试文件的再多一项（第五期测试契约 E 节，check-test.mjs）：测试设计首页的分层表、需求表、规则表与各层页的行，连显示出来的字与链接一起比，
+// kind 以 test- 开头，build 落盘前的自检也跑；注入点 test-layer-drop、test-req-flip 在 render/test.mjs，由这一项拦下。
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { cmp } from './model.mjs';
@@ -26,6 +28,7 @@ import { pageFacts, noteRegions } from './check-db.mjs';
 import { specFacts, archDocsFacts } from './check-spec.mjs';
 import { archFacts, archProblems, archSummary, archLine } from './check-arch.mjs';
 import { designFacts, designLine } from './check-design.mjs';
+import { testFacts, testLine } from './check-test.mjs';
 
 export class CheckFailed extends Error {
   constructor(problems) {
@@ -70,7 +73,7 @@ function dedupe(list) {
 // 外键列：列上的 REFERENCES，或表级 FOREIGN KEY 里点到它（契约 G 节：外键列的含义由引用关系给出，不算缺含义）。
 const isFk = (t, c) => !!c.references || t.constraints.some((k) => k.type === 'foreign key' && (k.columns || []).includes(c.name));
 
-function summarize(facts, rd, rendered, problems, specRead, docsRead, design) {
+function summarize(facts, rd, rendered, problems, specRead, docsRead, design, test) {
   const notes = facts.notes || {}, byKind = {};
   for (const p of problems) byKind[p.kind] = (byKind[p.kind] || 0) + 1;
   // 需求规格这一项只在配了 spec 时报数；没配的项目摘要与加这一项之前逐字相同。
@@ -84,6 +87,8 @@ function summarize(facts, rd, rendered, problems, specRead, docsRead, design) {
     ...archDocs,
     // 算法设计同理（第五期契约 E 节）：有设计详述才报几份、规则几条、页面上读回几条。
     ...(design ? { design } : {}),
+    // 测试设计同理（第五期测试契约 E 节）：有测试文件才报几个文件、读得出的用例几条。
+    ...(test ? { test } : {}),
     pages: rendered.length,
     pagesOnDisk: rd.files.length,
     tables: facts.tables.length,
@@ -105,7 +110,7 @@ function summarize(facts, rd, rendered, problems, specRead, docsRead, design) {
 // 整套核对。dir：docs/readable/ 的绝对路径；label：给人看的位置前缀；facts：入口重新取的文档模型（带说明）；
 // rendered：入口用出页面的函数在内存里重出的 [{path, html}]。
 export function runCheck({ dir, label, facts, rendered }) {
-  const rd = reader(dir), spec = specFacts(rd, facts.spec, label), docs = archDocsFacts(rd, facts, label), design = designFacts(rd, facts, label);
+  const rd = reader(dir), spec = specFacts(rd, facts.spec, label), docs = archDocsFacts(rd, facts, label), design = designFacts(rd, facts, label), test = testFacts(rd, facts, label);
   const problems = dedupe([
     ...pagesCurrent(rd, rendered, label),
     ...pageFacts(rd, facts, label),
@@ -113,6 +118,7 @@ export function runCheck({ dir, label, facts, rendered }) {
     ...docs.problems,
     ...archFacts(rd, facts, label, noteRegions),
     ...design.problems,
+    ...test.problems,
     ...archProblems(facts),
     ...Object.keys(facts.notes || {}).sort(cmp).filter((a) => facts.notes[a].state === 'stale')
       .map((a) => ({ kind: 'note-stale', where: a, detail: '说明的指纹对不上：写于来源的旧版本，要按现在的来源重写后 note put' })),
@@ -120,15 +126,15 @@ export function runCheck({ dir, label, facts, rendered }) {
     ...facts.mapProblems.map((x) => ({ kind: 'dangling', where: `docs/readable-src/map.json ${x.where}`, detail: x.problem })),
     ...danglingLinks(rd, label),
   ]);
-  return { ok: problems.length === 0, problems, summary: summarize(facts, rd, rendered, problems, spec.read, docs.read, design.summary) };
+  return { ok: problems.length === 0, problems, summary: summarize(facts, rd, rendered, problems, spec.read, docs.read, design.summary, test.summary) };
 }
 
 // 隐去的兜底（契约 G 节末段）：逐个字段点名去隐总会漏字段，漏了的那一处两边都没隐、第 2 项比对一致，看不出来。
 // 所以落盘前把每一页连着显示的每段文字与每个属性值再过一遍隐去规则，有命中就点名那一页、在哪一节。
 // 只报位置与处数，不把命中的原文打出来——标准错误进日志，日志也是带出去的地方；点名用的标题与锚点同样先隐去。
 // 现有的架构文档的页（arch/doc-NN/）虽在 arch/ 下，隐去走的是需求规格那一份（spec-scrub）；算法设计各份的清单页与章页（design/doc-NN/）也是。
-// 算法设计的首页与各份的规则表，隐去在 render/design.mjs 的 view 里，没有单独的 -scrub 文件。
-const scrubFile = (rel) => (/^design\/(?:index|doc-\d+\/rules)\.html$/.test(rel) ? 'render/design.mjs 的 view'
+// 算法设计的首页与各份的规则表，隐去在 render/design.mjs 的 view 里，没有单独的 -scrub 文件；测试设计的各页同样在 render/test.mjs 的 view 里。
+const scrubFile = (rel) => (/^design\/(?:index|doc-\d+\/rules)\.html$/.test(rel) ? 'render/design.mjs 的 view' : rel.startsWith('test/') ? 'render/test.mjs 的 view'
   : `render/${/^spec\/|^(?:arch|design)\/doc-\d+\//.test(rel) ? 'spec' : rel.startsWith('arch/') ? 'arch' : 'db'}-scrub.mjs`);
 function leaks(rd, label) {
   const out = [];
@@ -151,7 +157,7 @@ function leaks(rd, label) {
 export function selfCheck(dir, facts) {
   const rd = reader(dir);
   const problems = dedupe([...pageFacts(rd, injected(facts), '新出的 '), ...specFacts(rd, facts.spec, '新出的 ').problems, ...archDocsFacts(rd, facts, '新出的 ').problems,
-    ...archFacts(rd, facts, '新出的 ', noteRegions), ...designFacts(rd, facts, '新出的 ').problems, ...leaks(rd, '新出的 ')]);
+    ...archFacts(rd, facts, '新出的 ', noteRegions), ...designFacts(rd, facts, '新出的 ').problems, ...testFacts(rd, facts, '新出的 ').problems, ...leaks(rd, '新出的 ')]);
   if (problems.length) throw new CheckFailed(problems);
 }
 
@@ -186,6 +192,6 @@ export function summaryLine(s) {
   return `核对了 ${s.pages} 页（磁盘上 ${s.pagesOnDisk} 个文件）、表 ${s.tables} 张、列 ${s.columns} 个；说明 ${s.notes.written} 段（待更新 ${s.notes.stale}、孤儿 ${s.notes.orphans}）；`
     + `没写说明的（不算不一致）：表 ${u.tables} 张、缺含义的列 ${u.columns} 个、组 ${u.groups} 个、doc:db ${u.doc ? '没写' : '已写'}；`
     + `文档已明说、不算不一致的：未合并的动态定义 ${d.unfolded}、未解析的语句 ${d.unparsed}、表名运行时拼的 ${d.dynamic}（未归属 ${d.dynamicUnassigned}）`
-    + (s.spec ? `；需求规格 ${s.spec.blocks} 块，页面上读回 ${s.spec.read} 块` : '') + archLine(s) + docsLine(s.archDocs) + designLine(s.design);
+    + (s.spec ? `；需求规格 ${s.spec.blocks} 块，页面上读回 ${s.spec.read} 块` : '') + archLine(s) + docsLine(s.archDocs) + designLine(s.design) + testLine(s.test);
 }
 const docsLine = (d) => (!d ? '' : `；现有架构文档 ${d.docs} 份、${d.blocks} 块，${d.shown ? `页面上读回 ${d.read} 块` : '这个项目没有架构这一份，没出页面、不比'}`);

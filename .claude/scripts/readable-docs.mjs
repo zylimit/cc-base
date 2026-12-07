@@ -26,32 +26,23 @@
 // 最后一个字丢掉，落盘前的自检拦下、原有页面不动（在 render/spec.mjs，第二期契约 D 节）。
 // READABLE_FAIL_AT=arch-render 时，出页面的代码在第一个有文件的模块页上漏掉一个文件那一行，落盘前的自检拦下、原有页面不动（在 render/arch-module.mjs，第三期契约 D、E 节）；
 // arch-show-key 第一个文件显示的路径写错、arch-show-head 第一条文件头说明少最后一个字（同在 render/arch-module.mjs），
-// arch-drop-section 架构首页「没有被项目里别的文件引用的」整段不出（在 render/arch.mjs）。这四个在没有架构这一份的项目上报错、退出码 3（在下面 pages）。
+// arch-drop-section 架构首页「没有被项目里别的文件引用的」整段不出（在 render/arch.mjs）。这四个在没有架构这一份的项目上报错、退出码 3（在 readable/pipeline.mjs 的 pages）。
 // 现有的架构文档（archDocs，第三期 Task 3.5）另有两个，都落在第一份上：READABLE_FAIL_AT=arch-doc-cut 切出来的第一块带字的少一个字，
 // 还原自检拦下（在 sources/md-blocks.mjs，没配 archDocs 时报错）；arch-doc-render 出页面的代码把第一条带字的列表项的最后一个字丢掉，
-// 落盘前的自检拦下（在 render/spec.mjs，经 render/arch-docs.mjs 交进去；没有这些页面时在下面 pages 报错）。都是退出码 3。
+// 落盘前的自检拦下（在 render/spec.mjs，经 render/arch-docs.mjs 交进去；没有这些页面时在 readable/pipeline.mjs 的 pages 报错）。都是退出码 3。
+// 测试设计（第五期 Task 5.3）另有两个，都在 render/test.mjs、由落盘前的自检（readable/check-test.mjs）拦下、原有页面不动：READABLE_FAIL_AT=test-layer-drop
+// 测试设计首页的分层一览少出第一层那一行；test-req-flip 需求表里第一条有测试的需求写成「没有测试提到它」。没有测试设计这一份时设了直接报错。都是退出码 3。
 // 配置与项目判断的读取与校验在 notes.mjs（架构稿把 docs/readable-src/ 的读写归 notes，2026-11-23 Task 1.3 从这里搬过去）；
 // init 起草配置与走文件的 walk 在 readable/init.mjs（第三期 Task 3.4 搬过去，给架构这一份腾地方）。
+// 取事实（codeFiles、collect、loadFacts）、出页面（pages）与 build 末尾报事实的几行在 readable/pipeline.mjs
+// （2026-12-07 第五期 Task 5.3 第 0 步连同注释原样搬过去，这里只留解析参数、各子命令与退出码）。
 import { existsSync, readFileSync, statSync } from 'node:fs';
-import { join, resolve, basename } from 'node:path';
+import { join } from 'node:path';
 import { cmp } from './readable/model.mjs';
-import { walk, cmdInit, cmdSuggest } from './readable/init.mjs';
-import { extract as extractDdl } from './readable/sources/sql-ddl.mjs';
-import { extract as extractCode, isCodeFile } from './readable/sources/code-scan.mjs';
-import { extract as extractSpec, extractDocs, SpecLoss } from './readable/sources/md-blocks.mjs';
-import { extract as extractImports } from './readable/sources/code-imports.mjs';
-import { extract as extractDesign } from './readable/sources/design-docs.mjs';
-import { globRe } from './readable/arch-map.mjs';
-import { addRoutes } from './readable/sources/code-routes.mjs';
-import { ConfigError, loadConfig, loadMap, bindNotes, putNotes, confirmNotes, dropNotes, pendingList } from './readable/notes.mjs';
-import { link } from './readable/links.mjs';
-import { buildArch } from './readable/links-arch.mjs';
-import { renderDb } from './readable/render/db.mjs';
-import { renderArch } from './readable/render/arch.mjs';
-import { renderHome } from './readable/render/layout.mjs';
-import { renderSpec } from './readable/render/spec.mjs';
-import { renderArchDocs } from './readable/render/arch-docs.mjs';
-import { renderDesign } from './readable/render/design.mjs';
+import { cmdInit, cmdSuggest } from './readable/init.mjs';
+import { SpecLoss } from './readable/sources/md-blocks.mjs';
+import { ConfigError, loadConfig, putNotes, confirmNotes, dropNotes, pendingList } from './readable/notes.mjs';
+import { collect, loadFacts, pages, tallies } from './readable/pipeline.mjs';
 import { OUT, publish } from './readable/render/publish.mjs'; // 原子落盘归 render 模块（契约 C 节），入口只调用它
 import { CheckFailed, runCheck, selfCheck, lines, summaryLine } from './readable/check.mjs';
 import { StructureUnreadable, readStructure, structureLine } from './readable/structure.mjs';
@@ -94,61 +85,6 @@ function parseArgs(argv) {
   return o;
 }
 
-// 扫谁写谁读的文件（契约 F 节）：codeRoots 下的 .py 与 JS 一族，去掉 ignore 命中的；几个 codeRoots 重叠的只扫一次。
-const codeFiles = (root, cfg) => [...new Set(cfg.codeRoots.flatMap((d) => walk(root, cfg.ignore, d)).filter(isCodeFile))].sort(cmp);
-
-// 取事实（契约 B、F 节）：建表定义（含 ddl 里列的代码文件）→ 项目判断（notes 读与校验）→ 代码里的写读 → 连起来
-// → 绑说明（契约 G 节：notes 按现行的切片判现行、待更新、孤儿，交给页面与 --facts-json 的是同一份）。
-// 需求规格的切块（第二期契约 B 节）最先做：还原自检不过就抛 SpecLoss，后面的都不必跑，也不会打出半份结果；没配 spec 的是 null。
-// 现有的架构文档（archDocs，第三期契约 D 节末段）紧跟着同样切、同样自检；没配的是空数组。没有架构这一份的项目照样切（事实里有），只是不出页面。
-// 设计详述（docs/design/*.md，第五期契约 A、B 节）再跟着同样切、同样自检：位置是框架定的、不进配置，ignore 命中的不算（目录被忽略的整份不算，
-// 同 walk 的口径）。项目没有设计详述时事实里只多两个空数组；有的话每个模块另记它的文件落进了哪几份的代码范围（可空）。
-function collect(root, cfg, skipped) {
-  const spec = extractSpec(cfg, root), archDocs = extractDocs(cfg, root);
-  const ign = cfg.ignore.map(globRe), design = extractDesign(root, (rel) => ign.some((r) => r.test('docs/') || r.test('docs/design/') || r.test(rel)));
-  const ddl = extractDdl(cfg, root, skipped);
-  const map = loadMap(root, ddl.tables.map((t) => t.name));
-  const scan = extractCode(cfg, root, codeFiles(root, cfg), [...ddl.tables, ...ddl.views].map((x) => x.name));
-  const linked = link(ddl, scan, map, cfg.ddl);
-  const unscanned = scan.unscanned.sort((a, b) => cmp(a.file, b.file));
-  // ambiguous（契约 F 节「提到了表名、像 SQL 又不像的」）：取事实那边 2026-11-23 正在加，连起来的结果里有就用它，
-  // 只有扫描结果里有就用扫描的，都还没有时是空清单——只兜「这个键还没出」这一种，键在而形状不对照样往下报错。
-  const ambiguous = linked.ambiguous ?? scan.ambiguous ?? [];
-  // 文件清单、文件头说明与引用边（第三期契约 B 节，2026-11-23 Task 3.1）：交过去的是 codeRoots 下去掉 ignore 的全部文件，
-  // 不只代码文件——别的扩展名要按扩展名报数（「没扫的文件」），不装作扫过。接口（Task 3.2）从同一批文件里取，填进 code.routes。
-  const codeAll = [...new Set(cfg.codeRoots.flatMap((d) => walk(root, cfg.ignore, d)))].sort(cmp);
-  const code = addRoutes(extractImports(cfg, root, codeAll), cfg, root, codeAll);
-  // 照模块划分汇总（第三期契约 B 节「汇总成模块」，Task 3.3）：划分取自 map.json 的 modules，没有就按目录分；表的写读取自上面的 usage。
-  const arch = buildArch(code, linked.usage, map.arch, cfg.codeRoots);
-  if (design.designDocs.length) arch.modules = arch.modules.map((m) => ({ ...m, designDocs: design.covers(m.files) }));
-  const facts = { ...ddl, groups: linked.groups, usage: linked.usage, dynamic: linked.dynamic, ambiguous, codeTables: linked.codeTables, unscanned, mapProblems: map.problems, spec, archDocs, code, arch,
-    designDocs: design.designDocs, designOrphanTags: design.designOrphanTags };
-  return { ...facts, ...bindNotes(root, facts) };
-}
-const loadFacts = (o) => collect(o.root, loadConfig(o.root), {});
-
-// 出页面（只返回「路径 → 内容」，不碰磁盘）：build 落盘与 check 第 1 项重出用的是这同一个，两边才比得上。
-// 配置里没写 title 时用根目录名，同 init 起草的口径；页面上不出现根目录的绝对路径。
-// 首页的标题用 renderDb 隐去过的那一份（契约 G 节：配置的标题也过隐去）。
-// 配了需求规格的再出 spec/ 下的页面，首页的文档清单多一项（第二期契约 C 节，2026-11-23 Task 2.2）；spec 为 null 的一页都不出、首页不列。
-// 有模块的（配了 codeRoots、取得到代码文件）再出 arch/ 下的页面，首页清单里排在数据库设计后面（接手的人先看库、再看架构），
-// 表页上「谁在写、谁在读」的文件标出所属的模块：所属关系经 renderDb 的 moduleOf 参数带给表页（第三期契约 D 节）。没有模块的一页不出、表页不变。
-// 有架构这一份又配了 archDocs 的，每一份现有的架构文档出在 arch/doc-<两位序号>/ 下，架构首页多第 7 段列它们；没配的一页不多、首页不变。
-// 有设计详述的（第五期契约 D 节）再出 design/ 下的页面，首页清单里排在架构设计后面，架构的模块页多一行「设计详述：」（经 renderArch 的 designOf 传下去）；
-// 没有的一页不多、模块页与首页不变。
-function pages(root, cfg, facts) {
-  const page = { ...cfg, title: typeof cfg.title === 'string' && cfg.title ? cfg.title : basename(resolve(root)) };
-  const at = process.env.READABLE_FAIL_AT, hasArch = facts.arch.modules.length > 0; // 架构的注入点（第三期契约 E 节）没有可下手的页时不许悄悄什么都不做
-  if (!hasArch && ['arch-render', 'arch-show-key', 'arch-show-head', 'arch-drop-section'].includes(at)) throw new Error(`READABLE_FAIL_AT=${at}：这个项目没有架构这一份，注入点没有可下手的地方`);
-  if (at === 'arch-doc-render' && !(hasArch && facts.archDocs.length)) throw new Error(`READABLE_FAIL_AT=${at}：${hasArch ? '没配 archDocs' : '这个项目没有架构这一份'}，现有架构文档的页面不出，注入点没有可下手的地方`);
-  const archDocs = hasArch ? renderArchDocs(facts.archDocs, { title: page.title }) : [];
-  const design = renderDesign(facts, { title: page.title }); // 没有设计详述时是 null；算法设计的三个注入点没有可下手的地方也在里面报错
-  const arch = hasArch ? renderArch(facts, { title: page.title, docs: archDocs.map((d) => d.row), designOf: design?.ofModule ?? null }) : null;
-  const db = renderDb(facts, page, arch ? { moduleOf: arch.moduleOf } : {}), spec = facts.spec ? renderSpec(facts.spec, { title: db.title }) : null;
-  const docs = [db.entry, ...(arch ? [arch.entry] : []), ...(design ? [design.entry] : []), ...(spec ? [spec.entry] : [])];
-  return { db, spec, arch, archDocs, design, files: [renderHome(db.title, docs), ...db.files, ...(arch ? arch.files : []), ...archDocs.flatMap((d) => d.files), ...(design ? design.files : []), ...(spec ? spec.files : [])] };
-}
-
 // 核对（契约 H 节）：四项都在 check.mjs；这里只取事实、重出一遍交过去、出结果、定退出码。
 function cmdCheck(o) {
   const cfg = loadConfig(o.root), facts = collect(o.root, cfg, {});
@@ -162,25 +98,18 @@ function cmdCheck(o) {
 function cmdBuild(o) {
   const cfg = loadConfig(o.root), skipped = {};
   const facts = collect(o.root, cfg, skipped);
-  const cols = facts.tables.reduce((s, t) => s + t.columns.length, 0);
-  const uses = Object.values(facts.usage).reduce((s, u) => [s[0] + u.writes.length, s[1] + u.reads.length], [0, 0]);
-  const tally = `表 ${facts.tables.length} 张、列 ${cols} 个；未合并的动态定义 ${facts.unfolded.length}、未解析的语句 ${facts.unparsed.length}、定义冲突 ${facts.conflicts.length}、改了不存在的表 ${facts.orphanAlters.length}`
-    + `；分 ${facts.groups.length} 组；代码里写 ${uses[0]} 处、读 ${uses[1]} 处，表名运行时拼的 ${facts.dynamic.length}、代码里建的表 ${facts.codeTables.length}、没扫成的文件 ${facts.unscanned.length}、项目判断里对不上的 ${facts.mapProblems.length}`
-    + `；说明 ${Object.keys(facts.notes).length} 段（待更新 ${Object.values(facts.notes).filter((n) => n.state === 'stale').length}）、孤儿 ${facts.orphanNotes.length} 段`;
-  // 架构这一行（第三期 Task 3.3）只在配了 codeRoots 时报：没配的项目不出架构这一份，报数与之前逐字相同。
-  const a = facts.arch, archTally = cfg.codeRoots.length ? `架构：模块 ${a.modules.length} 个（${a.source === 'map' ? '取自项目判断' : '按目录分的，还没有项目判断'}）、未归属的文件 ${a.unassigned.length} 个`
-    + `；循环依赖 ${a.cycles.length} 组、越层引用 ${a.upward.reduce((s, u) => s + u.pairs.length, 0)} 处、接口 ${facts.code.routes.length} 个、项目判断里对不上的 ${a.problems.length} 条`
-    + `；没解析到的引用 ${facts.code.unresolved.length} 处、运行时才定的引用 ${facts.code.dynamic.length} 处` : null;
+  const { tally, archTally, testTally } = tallies(cfg, facts);
   const sk = Object.entries(skipped).sort((a, b) => cmp(a[0], b[0]));
   if (o.factsJson) {
     // 不用 process.exit：大块输出写进管道时提前退出会截断，只设退出码让事件循环自己排空。
     process.stdout.write(`${JSON.stringify(facts, null, 2)}\n`);
     console.error(`readable-docs: ${tally}`);
     if (archTally) console.error(`readable-docs: ${archTally}`);
+    if (testTally) console.error(`readable-docs: ${testTally}`);
     if (sk.length) console.error(`readable-docs: 略过的非结构语句：${sk.map(([k, n]) => `${k} ${n}`).join('、')}`);
     return;
   }
-  const { db, spec, arch, archDocs, design, files } = pages(o.root, cfg, facts);
+  const { db, spec, arch, archDocs, design, test, files } = pages(o.root, cfg, facts);
   // 落盘前对临时目录跑核对第 2 项（契约 H 节），不过就不换上，CheckFailed 往上抛成退出码 3。
   publish(o.root, files, (tmp) => selfCheck(tmp, facts));
   const bytes = files.reduce((s, f) => s + Buffer.byteLength(f.html), 0);
@@ -194,6 +123,9 @@ function cmdBuild(o) {
   // 算法设计（第五期契约 D 节）：有设计详述才多这一行，没有的报数与之前逐字相同。
   const g = design?.stats;
   if (g) console.log(`  算法设计：设计详述 ${g.docs} 份、现行规则 ${g.rules} 条（没有测试的 ${g.untested} 条）、已取代 ${g.superseded} 条；共 ${g.chapters} 章、${g.blocks} 块，规则表 ${g.docs} 页；原文隐去 ${g.hidden} 处，首页与规则表隐去 ${g.listHidden} 处`);
+  // 测试设计（第五期测试契约 B、D 节）：有测试文件才多这两行，排在算法设计后面——报事实的那一行同 --facts-json，页面的几页、隐去几处另起一行。
+  if (testTally) console.log(`  ${testTally}`);
+  if (test) console.log(`  测试设计的页面：${test.stats.pages} 页（首页、层页 ${test.stats.layers} 页）；隐去 ${test.stats.hidden} 处`);
   if (spec) {
     const k = {};
     for (const b of facts.spec.blocks) k[b.kind] = (k[b.kind] || 0) + 1;
@@ -245,8 +177,9 @@ function cmdPending(o) {
     staleLines(t.stale);
   }
   // 架构的（第三期契约 C 节）接在数据库设计的各项后面、孤儿前面；没有模块的项目一行都不多。
+  // 测试设计的导读 doc:test（第五期测试契约 C 节）再接在架构的后面；没有测试文件的项目一行都不多。
   if (s.modules || s.archDoc) console.log(`架构要补的：模块 ${s.modules} 个（缺说明 ${s.missingModules} 个）、doc:arch ${s.archDoc ? '要补' : '不用补'}`);
-  for (const g of [...r.groups, ...(r.doc ? [r.doc] : []), ...r.modules, ...(r.archDoc ? [r.archDoc] : [])]) {
+  for (const g of [...r.groups, ...(r.doc ? [r.doc] : []), ...r.modules, ...(r.archDoc ? [r.archDoc] : []), ...(r.testDoc ? [r.testDoc] : [])]) {
     console.log(`${g.anchor}${g.missing ? '  缺说明' : ''}`);
     if (g.stale) staleLines([g.stale]);
   }

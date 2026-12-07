@@ -4,7 +4,7 @@
 - [踩坑：secret-exfil-guard 会拦住造 .env 样例](gotcha_secret-exfil-guard-blocks-env-fixtures.md) — 密钥样例别用 .env 文件名
 - [审 golden/基线尺子的四条攻法](../../../docs/agent-notes/code-reviewer/pattern_golden-baseline-rulers.md) — 矩阵不进判据；playground 突变法
 - [审正则扫描器要出两个数字](pattern_regex-scanner-fp-fn-budget.md) — 误报量 + 漏报量，只测正向样例等于只测一半
-- [手搓 YAML/语法子集校验器必须对拍](pattern_handrolled-parser-needs-differential.md) — 4 条 fixture 不算对齐
+- [手搓 YAML/语法子集校验器必须对拍](../../../docs/agent-notes/code-reviewer/pattern_handrolled-parser-needs-differential.md) — 4 条 fixture 不算对齐
 - [审哈希链账本/证据落盘/硬闸](pattern_evidence-ledger-attacks.md) — 读不出=报绿 / 并发写死链 / 闸范围可伪造
 - [「同一张表抄成 N 份」的审法](../../../docs/agent-notes/code-reviewer/pattern_duplicated-rule-tables.md) — 逐份删除突变，字面 grep 会放过
 - [审「stdout 路径一律仓库相对」契约](../../../docs/agent-notes/code-reviewer/pattern_path-naming-contract.md) — 软链降级 / 相对入参方向搞反
@@ -19,7 +19,7 @@
 - [审「归档→重读核对→删正文」搬迁脚本](../../../docs/agent-notes/code-reviewer/pattern_archive-move-scripts.md) — 前缀被诱饵劫走；判重≠核对=卡死
 - [审「参数里有没有密钥路径」切词闸](../../../docs/agent-notes/code-reviewer/pattern_secret-path-arg-matcher.md) — log -p / 管道分段洗白 / 裸 --
 - [linter 清零只对本机版本成立](pattern_linter-version-drift.md) — SC2329 旧版叫 SC2317，拉旧版对拍
-- [审跨模型 skill 内容合成](pattern_cross-model-skill-synthesis.md) — 数章节对表 / diff 声称搬入的文件
+- [审跨模型 skill 内容合成](../../../docs/agent-notes/code-reviewer/pattern_cross-model-skill-synthesis.md) — 数章节对表 / diff 声称搬入的文件
 - [审规则↔测试↔常量追溯与范围通配](pattern_traceability-scanner-and-scope-globs.md) — 解析不到=0 缺口 rc 0
 - [bash+awk 改 frontmatter 的四种必攻输入](pattern_frontmatter-shell-rewriters.md) — CRLF / 行内注释当值
 - [审提醒去重状态 / 包壳 node --check](pattern_dedup-state-and-wrapper-check.md) — clean 后重登记被吞
@@ -33,3 +33,4 @@
 - [审漏项建议器 / 切片改动 / 默认开启的流程文字](pattern_drift-suggester-and-default-on-flow.md) — existsSync 绕过 ignore；升级全体过期；全局 0 条 vs 局部职责
 - [审主控瘦身下沉 + 共用分类表](pattern_main-control-slimming-and-shared-classifier.md) — 句子祖先 / 概括句逐行对 / 清单哈希 / 新旧对拍
 - [审设计详述投影页（规则表 / 首页 / 核对）](pattern_rule-projection-from-design-docs.md) — 两套解析器走岔；字段三输入；显示突变 9/10 不拦
+- [审测试设计（取用例 / 分层 / 页面 / 核对）](../../../docs/agent-notes/code-reviewer/pattern_test-design-scan-and-pages.md) — 钉旧提交的套件先跑；工作树杂物；提到≠守着

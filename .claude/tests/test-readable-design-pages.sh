@@ -145,8 +145,8 @@ eq "没有 docs/design/：build 0、check 0；不出 design/ 目录、总首页�
   "$RB|$RC|$(yn test -e "$ND/docs/readable/design")$(yn grep -rqF 算法设计 "$ND/docs/readable")$(yn grep -rqF designDocs "$ND/docs/readable")$(yn eval 'nd check --root "$ND" 2>&1 | grep -qF 算法设计')|$NRC|$(sm "$HN" "$(hs "$ND")")"
 OLD="$TMP/old"; mkdir -p "$OLD"
 if (cd "$REPO_ROOT" && git archive "$PIN" .claude/scripts 2>/dev/null) | tar -x -C "$OLD" 2>/dev/null && [ -f "$OLD/.claude/scripts/readable-docs.mjs" ]; then
-  O="$TMP/o"; mkfx "$O"; rm -rf "$O/docs/design"; ORC=0; env -u CLAUDE_PROJECT_DIR node "$OLD/.claude/scripts/readable-docs.mjs" build --root "$O" >/dev/null 2>&1 || ORC=$?
-  eq "没有 docs/design/ 时整套页面与这一期之前（提交 ${PIN} 的代码）生成的逐字节相同" "0|same" "$ORC|$(sm "$HN" "$(hs "$O")")"
+  O="$TMP/o"; mkfx "$O"; rm -rf "${O:?}/docs/design"; OC="$TMP/oc"; cp -r "$O" "$OC"; rm -rf "${O:?}/tests" "${OC:?}/tests"; bd "$OC"; ORC=0; env -u CLAUDE_PROJECT_DIR node "$OLD/.claude/scripts/readable-docs.mjs" build --root "$O" >/dev/null 2>&1 || ORC=$?
+  eq "没有 docs/design/、也没有测试文件时（测试设计是下一期加的，有测试文件时的对照归 test-readable-test-pages.sh），现在的与这一期之前（提交 ${PIN} 的代码）各自生成的整套页面逐字节相同" "0|0|same" "$RB|$ORC|$(sm "$(hs "$OC")" "$(hs "$O")")"
 else SKIP=$((SKIP + 1)); echo "  [SKIPPED] 取不到提交 ${PIN}（浅克隆或不在 git 里），「与这一期之前逐字节相同」没跑；未执行 != 通过"; fi
 
 # 23 打死：自检在带隐去命中的设计详述上误拦，正常 build 落不了盘 / 地址漏到页面上

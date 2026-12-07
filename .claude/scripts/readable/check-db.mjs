@@ -158,7 +158,7 @@ export function pageFacts(rd, facts, label) {
     noteRegions(rd.tree(rel), anchors, notes, (kind, anchor, detail) => out.push({ kind, where: at(rel, anchor), detail }));
   }
   for (const rel of rd.html) {
-    if (TABLE_PAGE.test(rel) || hosts.has(rel) || rel.startsWith('arch/')) continue; // arch/ 下的说明区由 check-arch.mjs 读回
+    if (TABLE_PAGE.test(rel) || hosts.has(rel) || rel.startsWith('arch/') || rel.startsWith('test/')) continue; // arch/ 下的说明区由 check-arch.mjs 读回，test/ 下的说明区由 check-test.mjs 读回
     if (/^db\/g-[^/]*\.html$/.test(rel)) { out.push({ kind: 'extra-page', where: at(rel), detail: '这一页对不上任何一个现行的组' }); continue; }
     for (const r of findAll(rd.tree(rel), (n) => n.attrs['data-note'] !== undefined)) out.push({ kind: 'note-mismatch', where: at(rel, r.attrs['data-note']), detail: '这一页不该有这个锚点的说明区' });
   }

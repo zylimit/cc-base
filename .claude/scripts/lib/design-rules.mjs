@@ -12,11 +12,13 @@ import path from 'node:path';
 
 export const ID_SRC = '[A-Z][A-Z0-9]*(?:-[A-Z0-9]+)+';
 const FENCE_RE = /^\s{0,3}(?:```|~~~)/;
-const CODE_EXT = new Set(['.py', '.js', '.mjs', '.cjs', '.ts', '.tsx', '.jsx', '.sh', '.ps1', '.go', '.rs', '.java', '.kt',
+// 代码扩展名表、测试目录名与跳过的两张表另导出给人读文档的测试设计那一份（readable/sources/tests-scan.mjs、readable/test-map.mjs）：
+// 哪些文件算测试文件、按目录分层时哪一级算测试目录、git 认的那批文件再跳过哪些目录，与这里同一份（2026-12-07 第五期 Task 5.3，只加了 export）。
+export const CODE_EXT = new Set(['.py', '.js', '.mjs', '.cjs', '.ts', '.tsx', '.jsx', '.sh', '.ps1', '.go', '.rs', '.java', '.kt',
   '.kts', '.c', '.cc', '.cpp', '.h', '.cs', '.rb', '.php', '.swift', '.scala', '.vue']);
 export const SKIP_ANY = new Set(['.git', 'node_modules', '.venv', 'venv', 'dist', 'build', 'out', '__pycache__']); // 任意深度
-const SKIP_ROOT = new Set(['.claude', 'docs']); // 只在项目根跳过，tests/docs/ 这类要扫
-const TEST_DIRS = new Set(['test', 'tests', 'spec', '__tests__']);
+export const SKIP_ROOT = new Set(['.claude', 'docs']); // 只在项目根跳过，tests/docs/ 这类要扫
+export const TEST_DIRS = new Set(['test', 'tests', 'spec', '__tests__']);
 const TEST_NAME = /^test_|_test\.|\.test\.|\.spec\.|Tests?\.(?:java|kt)$|Tests\.[^.]+$/;
 
 // ---------------------------------------------------------------------------

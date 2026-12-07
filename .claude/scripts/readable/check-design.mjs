@@ -17,16 +17,13 @@
 // 项目没有设计详述时这一项什么都不做、摘要里也不多一句，check 的输出与加它之前逐字节相同。
 // 测试注入点在出页面那一侧（render/design.mjs、render/design-rules.mjs）：design-doc-render 由第 1 项拦下，design-rule-drop、design-module-flip 由第 2 项拦下。
 import { cmp } from './model.mjs';
-import { redact } from './sensitive.mjs';
-import { findAll, textOf, squash, sectionRows, plainMarks } from './check-read.mjs';
-import { shown, opt, differ } from './check-arch-rows.mjs';
+import { findAll, textOf, squash, plainMarks } from './check-read.mjs';
+import { key as red, shown, opt, differ, NO_CELL, isA, hrefs, rows as rowsOf } from './check-arch-rows.mjs';
 import { specFacts } from './check-spec.mjs';
 
 const HOME = 'design/index.html', MOD_PAGE = /^arch\/m-[^/]*\.html$/;
 // 契约 D 节：第 i 份（按文件名排，从 01 起）在 design/doc-<两位序号>/ 下——照契约自己推，不借出页面的代码。
 const docDir = (i) => `design/doc-${String(i + 1).padStart(2, '0')}`;
-const red = (s) => redact(String(s)).text;
-const NO_CELL = '（没有这一格）';
 const LABEL = {
   key: '来源的路径', scope: '代码范围', rules: '现行规则的条数', untested: '没有测试的条数', superseded: '已取代的条数', module: '模块', has: '有没有设计详述', docs: '哪几份',
   detail: '缺口', id: '编号', title: '标题', code: '「代码」', constants: '「常量」', tests: '测试的个数', at: '在哪', anchor: '行上的 data-anchor', why: '怎么对不上',
@@ -36,7 +33,6 @@ const LABEL = {
 const orphanWhy = (t) => (t.superseded ? '标的是已取代的编号' : t.excluded ? '这个编号在被 ignore 排除的那一份设计详述里' : '所有设计详述的现行规则与取代记录里都没有这个编号');
 // D 节：模块一览与模块页上每一份后面的那一句。
 const within = (m, x) => `这个模块 ${m.files.length} 个文件里 ${x.files} 个在它的代码范围内`;
-const isA = (n) => n.tag === 'a', hrefs = (n) => findAll(n, isA).map((a) => a.attrs.href ?? '').join('、');
 const NO_PLACE = '（章页上没有这一块）';
 
 // 第 i 份的规则各链到哪（见文件头）：规则标题的行号 → 「s-<两位章号>.html#<那一块的 id>」；那一行不是一块标题的不在里面，
@@ -51,32 +47,8 @@ function placesOf(rd, d, i) {
 // 找不到落点的规则在结构缺口里各多一条（D 节的原话），接在事实的缺口后面：先现行的、再已取代的。
 const unplaced = (d, places) => [...d.rules, ...d.superseded].filter((r) => !places.has(r.line)).map((r) => `规则 ${r.id}（第 ${r.line} 行）在章页上找不到对应的那一块`);
 
-// 一段里的行与事实比。want：[{ key, at, k }]——key 配 data-row，at 是给人看的这一行（编号、来源的路径与行号），k 只放该有的格子。
-// 段恰有一处（expect 为 0 时不该出现）；行按 data-row 配，同一个键的按先后一一配，少了、多了各报；配上的逐格比，
-// 要求有的没有、不该有的有、显示的字不同、出现了没列的 data-k 都报。read 给了时先用它把读回的一行换成要比的格子（模块一览、规则表用）。
-// 交回读回了几行（摘要里报数用）。
-function rows(tree, name, what, fields, want, add, { expect = 1, read = (r) => r.k } = {}) {
-  const s = sectionRows(tree, name);
-  if (!expect) { if (s.sections) add(`「${what}」这一段（data-section="${name}"）不该出现：来源里没有这一段的内容`); return 0; }
-  if (s.sections !== 1) add(`「${what}」这一段（data-section="${name}"）${s.sections ? `出现了 ${s.sections} 处` : '不见了'}`);
-  if (!s.sections) return 0;
-  const group = (xs) => { const m = new Map(); for (const x of xs) (m.get(x.key) ?? m.set(x.key, []).get(x.key)).push(x); return m; };
-  const got = group(s.rows), exp = group(want);
-  for (const [key, list] of exp) {
-    const have = got.get(key) ?? [];
-    if (have.length < list.length) add(`${what}少了 ${list.length - have.length} 行：${list.slice(have.length).map((w) => w.at).join('、')}页面上没有`);
-    if (have.length > list.length) add(`${what}里${list[0].at}多出 ${have.length - list.length} 行（data-row="${red(key)}" 该恰好 ${list.length} 行）`);
-    list.slice(0, have.length).forEach((w, i) => {
-      const k = read(have[i]);
-      const diff = fields.map((f) => { const g = k[f] ?? NO_CELL, x = w.k[f] ?? NO_CELL; return g === x ? null : `${LABEL[f]}：${differ(g, x)}`; }).filter(Boolean);
-      const odd = Object.keys(k).filter((f) => !fields.includes(f)).sort(cmp);
-      if (odd.length) diff.push(`行里有没列进核对的格子：${odd.map((f) => `data-k="${f}"`).join('、')}`);
-      if (diff.length) add(`${what}${w.at}的${diff.join('；')}`);
-    });
-  }
-  for (const [key, list] of got) if (!exp.has(key)) add(`${what}多了 ${list.length} 行「${red(key)}」，来源里没有：来源改了没重出，或者有人手改了页面`);
-  return s.rows.length;
-}
+// 一段里的行与事实比：比法在 check-arch-rows.mjs 的 rows（测试设计那一份也用它），这里只交各格的叫法。交回读回了几行（摘要里报数用）。
+const rows = (tree, name, what, fields, want, add, o = {}) => rowsOf(tree, name, what, fields, want, add, { ...o, label: LABEL });
 
 const untested = (d) => d.rules.filter((r) => !r.tests.length).length;
 const docAt = (d) => `「${red(d.file)}」`;

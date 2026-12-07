@@ -22,7 +22,7 @@ export function globRe(g) {
 }
 
 const isObj = (v) => v && typeof v === 'object' && !Array.isArray(v);
-const normPath = (p) => p.replace(/\\/g, '/').replace(/^(?:\.\/)+/, '');
+export const normPath = (p) => p.replace(/\\/g, '/').replace(/^(?:\.\/)+/, ''); // testLayers 的 paths 同一套写法，test-map.mjs 引它（第五期 Task 5.3）
 
 // m 是读好的 map.json 顶层对象；statuses 是 proposed / confirmed（notes.mjs 的 STATUSES，传进来免得两处各写一份）。
 // 返回 {modules, layers, problems}：modules 为 null 表示没有划分的判断（按目录分）；每个模块 {id, title, layer, status, paths, res}。
@@ -76,7 +76,8 @@ export function readArchMap(m, statuses) {
 
 // 一个文件按清单的先后归到第一个匹配它的模块（A 节）。也被后面的模块匹配到的：每一对模块记一条 double，两个都点名，
 // 举头几个文件、报总数（重叠的写法一错常是几百个文件，逐个列只会把别的问题淹掉）。一个文件也没匹配到的模块记 empty，模块照留。
-export function assignByMap(modules, files) {
+// noun 是两句话里的叫法：架构这一份是「模块」，测试设计的分层（test-map.mjs）传「层」——判法只有这一份，叫法跟着用的那一份走。
+export function assignByMap(modules, files, noun = '模块') {
   const owner = new Map(), hits = modules.map(() => 0), doubles = new Map();
   for (const f of files) {
     const at = [];
@@ -91,10 +92,10 @@ export function assignByMap(modules, files) {
   }
   const problems = [...doubles].sort((a, b) => a[0] - b[0]).map(([k, list]) => {
     const a = modules[Math.floor(k / modules.length)].id, b = modules[k % modules.length].id;
-    return { kind: 'double', module: a, detail: `${list.length} 个文件同时被模块 ${a} 与 ${b} 匹配，按先后归 ${a}：${list.slice(0, 3).join('、')}${list.length > 3 ? ' 等' : ''}` };
+    return { kind: 'double', module: a, detail: `${list.length} 个文件同时被${noun} ${a} 与 ${b} 匹配，按先后归 ${a}：${list.slice(0, 3).join('、')}${list.length > 3 ? ' 等' : ''}` };
   });
   modules.forEach((m, i) => {
-    if (!hits[i] && !m.unformed) problems.push({ kind: 'empty', module: m.id, detail: `模块 ${m.id} 的 paths（${m.paths.join('、') || '空'}）一个文件也没匹配到` });
+    if (!hits[i] && !m.unformed) problems.push({ kind: 'empty', module: m.id, detail: `${noun} ${m.id} 的 paths（${m.paths.join('、') || '空'}）一个文件也没匹配到` });
   });
   return { owner, problems };
 }
