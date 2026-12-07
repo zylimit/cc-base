@@ -27,7 +27,7 @@ sql() {  # sql <root> [多一列]
 }
 mk() {  # mk <root> [无配置|fast|ignore]：提交好的 git 仓；有配置时页面已重出并入库
   local r="$1"; mkdir -p "$r/sql" "$r/.claude/scripts" "$r/.claude/harness"; git -C "$r" init -q; : >"$r/Product-Spec.md"
-  cp "$SCRIPTS/readable-docs.mjs" "$r/.claude/scripts/"; cp -r "$SCRIPTS/readable" "$r/.claude/scripts/"
+  cp "$SCRIPTS/readable-docs.mjs" "$r/.claude/scripts/"; cp -r "$SCRIPTS/readable" "$r/.claude/scripts/"; cp -r "$SCRIPTS/lib" "$r/.claude/scripts/"
   cp "$REPO_ROOT/.claude/harness/profile.json" "$r/.claude/harness/" 2>/dev/null || true
   [ "${2:-}" = fast ] && node -e 'const fs=require("fs"),f=process.argv[1],p=JSON.parse(fs.readFileSync(f,"utf8"));p.default="fast";fs.writeFileSync(f,JSON.stringify(p))' "$r/.claude/harness/profile.json"
   [ "${2:-}" = ignore ] && echo 'docs/readable/' >"$r/.gitignore"
@@ -79,7 +79,7 @@ wf() { local r=$1 f=$2; shift 2; mkdir -p "$(dirname "$r/$f")"; printf '%s\n' "$
 mks() {  # mks <root> [cyc|nocode]
   local r="$1" cr='["app"]'; [ "${2:-}" = nocode ] && cr='[]'
   mkdir -p "$r/sql" "$r/.claude/scripts" "$r/.claude/harness" "$r/docs/readable-src"; git -C "$r" init -q; : >"$r/Product-Spec.md"
-  cp "$SCRIPTS/readable-docs.mjs" "$r/.claude/scripts/"; cp -r "$SCRIPTS/readable" "$r/.claude/scripts/"
+  cp "$SCRIPTS/readable-docs.mjs" "$r/.claude/scripts/"; cp -r "$SCRIPTS/readable" "$r/.claude/scripts/"; cp -r "$SCRIPTS/lib" "$r/.claude/scripts/"
   cp "$REPO_ROOT/.claude/harness/profile.json" "$r/.claude/harness/" 2>/dev/null || true
   sql "$r"; printf '{"version":1,"title":"t","spec":"Product-Spec.md","ddl":["sql/s.sql"],"codeRoots":%s,"ignore":[]}\n' "$cr" >"$r/docs/readable-src/config.json"
   printf '{"version":1,"tableGroups":[],"dynamicTables":[],"layers":["接口","业务","数据"],"modules":[%s,%s,%s,%s,%s]}\n' "$(mm api 接口)" "$(mm core 业务)" "$(mm store 数据)" "$(mm aa 业务)" "$(mm bb 业务)" >"$r/docs/readable-src/map.json"

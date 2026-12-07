@@ -4,6 +4,6 @@
 - [审计脚本易碎区](../../../docs/agent-notes/tester/audit-scripts-fragile-zones.md) — 工作树/索引之别、pwsh 缺席要守卫、测试文件自己会被自举扫描扫到、ADR revisit-if 空话判定有 年后/后端 子串假红、doctor.sh 写死 agent 份数 7、gate-audit 的 (b) 段锚点带文案会让老断言空转、能力上下文实数（tsconfig/py/catalog 皆 0）
 - [红锁测试写法](../../../docs/agent-notes/tester/red-lock-test-writing.md) — 断言写「修好后应成立」、期望引用已修好的同族而非发明、对照组写死字面量、验红之外拿候选修复验「修得好」、反转类契约配四个变异（删句 / 只写半句 / 恒真 / 静默）、措辞迁移期负向断言要用跨两版的词当尺子、被否的候选实现当变异体验每臂的牙
 - [Git Bash 进程测试坑](windows-gitbash-process-tests.md) — kill 杀不动原生进程、/PID 被路径转换、SIGTERM 是硬杀、双层垫片在 Linux 上验 win32 分支（CI 已不跑 Windows .sh）
-- [取事实测试写法](readable-arch-facts-tests.md) — 路由夹具要补挂载文件、旧脚本验红、HEAD 无 why 字段、JSONERR 别冒充红因
+- [取事实测试写法](readable-arch-facts-tests.md) — 路由夹具要补挂载文件、旧脚本验红、HEAD 无 why 字段、夹具要连 scripts/lib 一起拷、变量后跟全角字符写 ${VAR}、JSONERR 别冒充红因、页面缺席别让 set -eu 半路中断、mac 无 sha256sum 用 cksum、渲染与核对三处同坏才验得出读页面的牙
 - [阈值与零输出断言](threshold-and-quiet-assertions.md) — 参照别取会被被测缺陷污染的整仓基线、零输出连 rc 判且夹具自证进了改动集、doctor 测试收 $1 而同步闸测试要拷三样成 .claude 形状验牙
 - [地板闸平表补测](floor-gate-table-tests.md) — 多行命令走 fd 3 平表、glob 代替字面测 heredoc 边界、无害孪生隔离探针、假凭据运行时拼、撇号吞行是切词器易碎区

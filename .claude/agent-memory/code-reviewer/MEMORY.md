@@ -32,3 +32,4 @@
 - [审代码取引用 / 接口→模块页→核对](pattern_arch-facts-and-display-check.md) — 按隐藏属性比键；包当代码根；未挂载路由器当最外层；说明文字带行号
 - [审漏项建议器 / 切片改动 / 默认开启的流程文字](pattern_drift-suggester-and-default-on-flow.md) — existsSync 绕过 ignore；升级全体过期；全局 0 条 vs 局部职责
 - [审主控瘦身下沉 + 共用分类表](pattern_main-control-slimming-and-shared-classifier.md) — 句子祖先 / 概括句逐行对 / 清单哈希 / 新旧对拍
+- [审设计详述投影页（规则表 / 首页 / 核对）](pattern_rule-projection-from-design-docs.md) — 两套解析器走岔；字段三输入；显示突变 9/10 不拦

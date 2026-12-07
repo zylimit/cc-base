@@ -131,6 +131,8 @@ function injectRender(spec, doc) {
 
 // 入口：模型里的 spec（或一份现有的架构文档，形状相同）→ 这一份的全部页面，外加首页上那一条目录项；title 是文档集的标题（已隐去）。
 // doc 见上面 SPEC。stats 给命令行报数用；name、file 是隐去过的文档名与来源路径，给架构首页列这一份用。
+// places 是每个标题在页面上的地址（来源的行号 → 「s-<两位章号>.html#<块的 id>」），给算法设计的规则表把编号链到章页上那一块用
+// （第五期契约 D 节：地址由这里交回，别处不照分章的规矩另算一遍——两边一旦走岔，链接就指空）。
 export function renderSpec(source, { title, doc = SPEC }) {
   const spec = injectRender(anchored(scrubSpec(source), doc.anchor), doc), chs = chapters(spec.blocks);
   const h1 = spec.blocks.find((b) => b.kind === 'heading' && b.level === 1), head = (h1 && flat(h1.text)) || doc.name || spec.file.split('/').pop();
@@ -140,5 +142,6 @@ export function renderSpec(source, { title, doc = SPEC }) {
     files: [indexPage(chs, spec, ctx), ...chs.map((ch) => chapterPage(ch, ctx))],
     stats: { pages: chs.length, blocks: spec.blocks.length, hidden: spec.hits.reduce((s, h) => s + h.n, 0), perPage: chs.map((ch) => ({ file: ch.file, blocks: ch.blocks.length })) },
     name: ctx.name, file: spec.file,
+    places: new Map(chs.flatMap((ch) => ch.blocks.filter((b) => b.kind === 'heading').map((b) => [b.line, `${ch.file}#${ch.ids.get(b.n)}`]))),
   };
 }

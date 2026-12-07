@@ -13,15 +13,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import process from 'node:process';
-
-const ID_SRC = '[A-Z][A-Z0-9]*(?:-[A-Z0-9]+)+';
-const FENCE_RE = /^\s{0,3}(?:```|~~~)/;
-const CODE_EXT = new Set(['.py', '.js', '.mjs', '.cjs', '.ts', '.tsx', '.jsx', '.sh', '.ps1', '.go', '.rs', '.java', '.kt',
-  '.kts', '.c', '.cc', '.cpp', '.h', '.cs', '.rb', '.php', '.swift', '.scala', '.vue']);
-const SKIP_ANY = new Set(['.git', 'node_modules', '.venv', 'venv', 'dist', 'build', 'out', '__pycache__']); // 任意深度
-const SKIP_ROOT = new Set(['.claude', 'docs']); // 只在项目根跳过，tests/docs/ 这类要扫
-const TEST_DIRS = new Set(['test', 'tests', 'spec', '__tests__']);
-const TEST_NAME = /^test_|_test\.|\.test\.|\.spec\.|Tests?\.(?:java|kt)$|Tests\.[^.]+$/;
+import { listDesignDocs, parseDoc, structureGaps, listFiles, scanTags } from './lib/design-rules.mjs';
 
 function usage(msg) {
   process.stderr.write(`design-trace: ${msg}\n用法：node .claude/scripts/design-trace.mjs [--root <目录>] [--json]\n`);
@@ -42,135 +34,7 @@ function parseArgs(argv) {
   return o;
 }
 
-// ---------------------------------------------------------------------------
-// 设计详述解析：围栏与 HTML 注释内不扫；二级段切分；规则标题；代码范围；常量表
-// ---------------------------------------------------------------------------
-
-function cleanLines(text) {
-  let inFence = false;
-  let inComment = false;
-  return text.replace(/\r\n?/g, '\n').split('\n').map((l) => {
-    if (inComment) {
-      const e = l.indexOf('-->');
-      if (e < 0) return '';
-      inComment = false;
-      l = l.slice(e + 3);
-    }
-    if (FENCE_RE.test(l)) { inFence = !inFence; return ''; }
-    if (inFence) return '';
-    l = l.replace(/<!--.*?-->/g, '');
-    const s = l.indexOf('<!--');
-    if (s >= 0) { inComment = true; l = l.slice(0, s); }
-    return l;
-  });
-}
-
-const cell = (c) => c.replace(/`/g, '').trim();
-
-/** 通配规范化与编译（与 three-file-sync-gate 同口径）：\ 当 /、去开头 ./ 与末尾 /；无 * 按目录或文件前缀。 */
-function globToRe(raw) {
-  const g = raw.trim().replace(/\\/g, '/').replace(/^(?:\.\/)+/, '').replace(/\/+$/, '');
-  const esc = (c) => c.replace(/[.+?^${}()|[\]\\]/g, '\\$&');
-  if (!g.includes('*')) return new RegExp('^' + esc(g) + '(?:/.*)?$');
-  let re = '';
-  for (let i = 0; i < g.length; i++) {
-    if (g[i] !== '*') { re += esc(g[i]); continue; }
-    if (g[i + 1] === '*') {
-      i++;
-      if (g[i + 1] === '/') { i++; re += '(?:.*/)?'; } else re += '.*';
-    } else re += '[^/]*';
-  }
-  return new RegExp('^' + re + '$');
-}
-
-function parseDoc(file, rel) {
-  const lines = cleanLines(fs.readFileSync(file, 'utf8'));
-  const d = { rel, current: new Map(), superseded: new Map(), consts: [], globs: [], rangeLine: 0, placeholder: false, bad: [] };
-  let sec = '';
-  let header = null;
-  const idRe = new RegExp(`^(${ID_SRC})`);
-  for (let i = 0; i < lines.length; i++) {
-    const l = lines[i];
-    const h2 = /^##\s+(.+?)\s*$/.exec(l);
-    if (h2) { sec = h2[1]; header = null; continue; }
-    const rg = /^>\s*代码范围[:：](.*)$/.exec(l);
-    if (rg && !d.rangeLine) {
-      d.rangeLine = i + 1;
-      for (const x of rg[1].matchAll(/`([^`]+)`/g)) {
-        if (x[1].includes('{{')) d.placeholder = true; else if (x[1].trim()) d.globs.push(x[1].trim());
-      }
-      continue;
-    }
-    const h4 = /^####\s+(.*)$/.exec(l);
-    if (h4) {
-      if (h4[1].includes('{{')) { d.placeholder = true; continue; }
-      const m = idRe.exec(h4[1].replace(/^[\s*_`]+/, ''));  // 编号后面跟什么都行（全角标点、**包裹）
-      if (sec.includes('取代记录')) {
-        if (m) { const by = /被\s*(.+?)\s*取代/.exec(h4[1]); d.superseded.set(m[1], by ? by[1] : ''); }
-      } else if (m) { if (!d.current.has(m[1])) d.current.set(m[1], i + 1); }
-      else if (sec.includes('规则')) d.bad.push({ line: i + 1, text: l.trim() });
-      continue;
-    }
-    if (!sec.includes('常量表') || !/^\s*\|/.test(l)) continue;
-    const cells = l.trim().replace(/^\||\|$/g, '').split('|').map(cell);
-    if (cells.every((c) => /^:?-{2,}:?$/.test(c))) continue;
-    if (!header) {
-      const idx = { name: cells.indexOf('常量名'), value: cells.indexOf('值'), where: cells.indexOf('代码位置') };
-      if (idx.name >= 0 && idx.value >= 0 && idx.where >= 0) header = idx;
-      continue;
-    }
-    if (l.includes('{{')) continue;
-    d.consts.push({ name: cells[header.name] || '', value: cells[header.value] || '', where: cells[header.where] || '', line: i + 1 });
-  }
-  return d;
-}
-
-// ---------------------------------------------------------------------------
-// 文件遍历与测试标签：只认测试文件里的 `# rule:` / `// rule:`，每项必须是编号形态
-// ---------------------------------------------------------------------------
-
-/** 项目里全部文件（相对路径）。跳过规则：SKIP_ANY 任意深度，SKIP_ROOT 只在根目录。 */
-function listFiles(root) {
-  const out = [];
-  const walk = (dir, rel) => {
-    let ents;
-    try { ents = fs.readdirSync(dir, { withFileTypes: true }); } catch (_e) { return; }
-    for (const e of ents) {
-      const r = rel ? `${rel}/${e.name}` : e.name;
-      if (e.isDirectory()) {
-        if (!SKIP_ANY.has(e.name) && !(rel === '' && SKIP_ROOT.has(e.name))) walk(path.join(dir, e.name), r);
-      } else if (e.isFile()) out.push(r);
-    }
-  };
-  walk(root, '');
-  return out;
-}
-
-function isTestFile(rel) {
-  const parts = rel.split('/');
-  return parts.slice(0, -1).some((s) => TEST_DIRS.has(s)) || TEST_NAME.test(parts[parts.length - 1]);
-}
-
-function scanTags(root, files) {
-  const tags = [];
-  const stray = [];
-  const re = /(?:#|\/\/)\s*rule\s*[:：]\s*(.+)$/;
-  const idOnly = new RegExp(`^${ID_SRC}$`);
-  for (const rel of files.filter((f) => CODE_EXT.has(path.extname(f)))) {
-    let text;
-    try { text = fs.readFileSync(path.join(root, rel), 'utf8'); } catch (_e) { continue; }
-    if (!/rule\s*[:：]/.test(text)) continue;
-    const test = isTestFile(rel);
-    text.split(/\r?\n/).forEach((l, i) => {
-      const m = re.exec(l);
-      if (!m) return;
-      for (const id of m[1].split(/[,，]/).map((x) => x.trim().split(/\s+/)[0]).filter((x) => idOnly.test(x))) {
-        (test ? tags : stray).push({ id, where: `${rel}:${i + 1}` });
-      }
-    });
-  }
-  return { tags, stray };
-}
+// 设计详述的解析、文件遍历与测试标签的扫描在 lib/design-rules.mjs（人读文档的生成器也引它，同一口径只留一份）；这里只留常量比对与主流程。
 
 // ---------------------------------------------------------------------------
 // 常量比对：跳过注释与文档字符串，取值截到第一个顶层 ; 或行尾注释，同名多处定义算缺口
@@ -270,8 +134,7 @@ function run() {
   if (!fs.existsSync(root) || !fs.statSync(root).isDirectory()) usage(`--root 目录不存在：${opt.root}`);
 
   const dir = path.join(root, 'docs', 'design');
-  let names = [];
-  try { names = fs.readdirSync(dir).filter((n) => n.endsWith('.md')).sort(); } catch (_e) { /* 无目录 */ }
+  const names = listDesignDocs(root);
   if (names.length === 0) {
     if (opt.json) process.stdout.write(JSON.stringify({ gaps: [], summary: { total: 0, skipped: true } }) + '\n');
     else process.stdout.write('没有设计详述，跳过\n');
@@ -287,14 +150,7 @@ function run() {
 
   for (const d of docs) {
     // ④ 结构：规则标题、零规则、代码范围
-    for (const b of d.bad) gap('structure', d.rel, '', `${d.rel}:${b.line}`, `规则段里的标题解析不出编号：${b.text}`);
-    if (d.current.size === 0) gap('structure', d.rel, '', d.rel, d.placeholder ? '只有模板占位，没有一条现行规则' : '没有一条现行规则');
-    if (!d.rangeLine) gap('structure', d.rel, '', d.rel, '文首没有「> 代码范围：」行');
-    else if (d.globs.length === 0) gap('structure', d.rel, '', `${d.rel}:${d.rangeLine}`, '代码范围只有模板占位或没有可用通配');
-    for (const g of d.globs) {
-      const re = globToRe(g);
-      if (!files.some((f) => re.test(f))) gap('structure', d.rel, g, `${d.rel}:${d.rangeLine}`, `代码范围通配 ${g} 在项目里匹配 0 个文件（遍历跳过 ${[...SKIP_ANY].join(' ')}，根目录另跳 .claude docs）`);
-    }
+    for (const g of structureGaps(d, files)) gap('structure', d.rel, g.id, g.where, g.detail);
     // ① 文档现行编号没有测试标它
     for (const [id, line] of d.current) {
       if (!tagged.has(id)) gap('no-test', d.rel, id, `${d.rel}:${line}`, `规则 ${id} 没有任何测试用 rule 标签标它`);

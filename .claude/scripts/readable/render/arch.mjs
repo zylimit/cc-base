@@ -133,9 +133,10 @@ function routesPage(v) {
 
 // 入口：模型 → 架构这一份的全部页面，外加首页上那一条目录项；moduleOf（原始路径 → {id, title}）给数据库设计的表页标模块。
 // docs：现有的架构文档在首页第 7 段列的那几行（arch-docs.mjs 的 row），它们自己的页面由 arch-docs.mjs 出；不给就没有这一段。
-export function renderArch(facts, { title, docs = [] }) {
+// designOf：模块 id → 它对应的设计详述（render/design.mjs 的 ofModule），模块页那一行「设计详述：」用；不给就没有这一行。
+export function renderArch(facts, { title, docs = [], designOf = null }) {
   const v = archView(facts, title), inj = injection(v);
-  const files = [indexPage(v, inj, docs), routesPage(v), ...v.modules.map((m) => modulePage(v, m, inj))];
+  const files = [indexPage(v, inj, docs), routesPage(v), ...v.modules.map((m) => modulePage(v, m, inj, designOf))];
   const moduleOf = new Map([...v.owner].map(([f, id]) => [f, { id, title: v.byId.get(id).title }]));
   return {
     entry: { href: 'arch/index.html', label: ARCH, summary: `${v.modules.length} 个模块、${v.routes.length} 个接口` },

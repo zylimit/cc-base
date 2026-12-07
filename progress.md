@@ -1,6 +1,6 @@
 # Project: cc-base（Claude Code 单机框架脚手架，Windows + Linux）
 
-_Last updated: 2026-12-03_
+_Last updated: 2026-12-07_
 > 从 ccb-base（多 Agent/CCB，仅 Linux）派生的**单机版**：用 Claude Code 原生 in-session subagent（implementer / code-reviewer / tester / deployer），不依赖 CCB daemon/tmux/派单。跨平台（Windows 经 Git Bash 跑 hooks）。
 
 ## Pinned（必守）
@@ -21,6 +21,7 @@ _Last updated: 2026-12-03_
 - **.ps1 hook 读 stdin 须先设 UTF-8 InputEncoding**（2026-09-06 起 hook 全 `.mjs`，node 读 stdin 无此问题；本条只对剩余 `.ps1` 脚本适用）：中文 Windows pwsh 默认 GB2312/936，读 UTF-8 JSON 会乱码（2026-07-29 真机 codepage 936）。#15 已统一 10 个读 stdin 的 .ps1 hook（含 tdd-gate）加 `[Console]::InputEncoding=UTF8`；新 .ps1 hook 照抄，勿漏。
 
 ## Done
+- 2026-12-07: [#140] 人读文档第五期 Task 5.1、5.2：算法设计——项目里的设计详述逐块排成网页（一个字不加不少），每份另出规则表（代码位置、常量、守着它的测试逐个写出文件与行号），算法设计首页列每个模块有没有设计详述、落在范围内的文件几个，没有的照实写「规则未成文」；结构缺口、撞号、对不上的测试标签照实列；`check` 与落盘前自检逐块、逐行、逐个链接比，三个注入点；规则的认法从 design-trace 搬进共用库 `scripts/lib/design-rules.mjs`，两边一份实现（evidence：契约 `docs/readable-spec/phase5-design-contract.md`；两套新契约测试 design-facts 21 条、design-pages 35 条，各做多处突变都有断言变红；一轮完整审查无 HIGH、修复后复核收口；design-trace 新旧两版在七个夹具上输出与退出码逐字节相同；需求规格、现有架构文档、数据库三份共 42 页新旧哈希全同；全部测试套新旧逐套对比——Mac 上 53 套逐套相同、Linux 容器里 53 套逐套相同且全过）
 - 2026-12-03: [#92] secret-exfil-guard 消三类误杀（python heredoc、代码串里的正则、rsync / tar 的 --exclude），拦停理由带动词与白名单脱敏的片段（evidence：test-hooks-floor 574/0；对抗审查 HIGH 1 条已修，复核两轮）
 - 2026-12-03: 三文件同步闸与压缩前守门不再把 .claude/ 之外的 .agents/ .cursor/ .cac/ 桥接壳算代码（evidence：test-three-file-sync-gate 68/0）
 - 2026-12-03: 主控瘦身 23305→21420 字节，只删别处有原文的重复，Logo、开场白、铁律逐字节未动；doctor 加 22500 字节软提醒；指南五章同步（evidence：test-doctor 10/0、test-routing 过）
@@ -49,6 +50,7 @@ _Last updated: 2026-12-03_
 （归档指针：累计搬出 112 条，最近一次 2026-12-03 搬 19 条；原文见 progress.archive.md「Archived Done」）
 
 ## Decisions
+- 2026-12-07: **人读文档第五期开工，五样一期做完：算法设计、测试设计、业务入门、上手指南、需求关联；安全类待办（#150、#151、#66、#119、#127 等）这一轮不做。**依据：用户 2026-12-07「人读文档这个，赶紧落了」「这些安全的不要」「我要有意义的功能」。适用范围：本仓眼下的排期。五样的先后（算法设计最前，照接手团队「数据库 → 架构 → 软件设计」的阅读顺序）与「补哪些模块的设计详述是各项目自己的事、不卡框架这一期」是主 Agent 定的，用户可否决。取代：#153 里「第五期算法设计补哪些模块的名单」作为开工前提的那一半（名单仍是下游项目要定的事）；断点里「等裁的口径在 #151」的排位。计划 `docs/readable-spec/DEV-PLAN.md` Phase 5，契约 `docs/readable-spec/phase5-design-contract.md`。
 - 2026-12-03: **secret-exfil-guard 新开的放行口子一律写成白名单形状：认得出的才放、认不出的回全判；拦停诊断的片段同理，只留一定不是凭据的最后一截，动词格只写一定是命令名的词。**依据：用户 2026-12-03 合同的红线「严禁降低原有安全强度」「绝不把明文凭据写进账本」；这一轮红测、实现、三轮审查在本机真 shell 上实测出合同初稿与参照实现的多处洞——tar 旧式簇两个带参字母、POSIXLY_CORRECT 下 rsync 把操作数之后的 --exclude 当源、node 正则 .source 与 perl __END__ 把裸文本变成命令、凭据换个写法就漏脱敏。适用范围：这道闸今后的放行与诊断；加拦不需要这套前提。取代：无。
 - 2026-12-03: **三文件同步闸的桥接壳排除只认 .claude/ 之外的 .agents/ .cursor/ .cac/。**依据：用户合同写了「不要影响对 .claude/ 家底的监控」，合同里那条示例正则会把 .claude/ 之下的同名目录一起排掉，主 Agent 取严。适用范围：classifyChange 与共用它的三文件同步闸、压缩前守门；项目自己的目录恰好叫这三个名字的视同桥接壳。取代：无。
 - 2026-12-03: **主控 .claude/CLAUDE.md 按单规则 24000 字节的预算过日子：21500 是目标线、22500 是 doctor 提醒线；省字节只删别处有原文的重复，Logo、开场白、铁律不动；Skill 行只写触发条件，前置与执行方式写进 rules「各 Skill 执行方式」。**依据：用户 2026-12-03（多宿主桥接把主控整份内联，超了尾部规则被静默截掉）；feedback/preserve-brand-assets-during-cleanup.md。适用范围：今后往主控加内容，过线先把低频说明下沉到 .claude/rules/。取代：无。
@@ -83,9 +85,13 @@ _Last updated: 2026-12-03_
 
 ## 当前断点
 
-**断点（2026-12-03）**：用户点名的四项修复做完并过了审查——secret-exfil-guard 十二轮扩（关 #92）、桥接壳不算代码、主控瘦到 21420 字节加 doctor 软线、过期 fast 记录清掉；清单已重出。改动全在工作树、没提交，等用户看过证据再定提交与推送。等裁的口径在 #151，实测出没修的既有漏在 #150。人读文档线照旧：看回流里的状态行，等用户定的几件在 #153、清单根上修法在 #148。换机器：`git pull` 后说 recap，先 `git status`。
+**断点（2026-12-07）**：人读文档第五期进行中（用户「赶紧落了」「按你的建议来，搞」）。算法设计（Task 5.1、5.2）已完成，随 `phase-5:` 那个提交入库；下一步 5.3 测试设计（契约 `docs/readable-spec/phase5-test-contract.md` 已写，开工前按算法设计学到的几条补过），之后依次 5.4 业务入门与上手指南、5.5 需求关联、#129 老项目升级时 hook 配置同步、5.6 技能文字与合成项目验证、#155 钩子在生成器起不来时放行；#156（数据结构与主流程图）要先提方案给用户。入口 `readable-docs.mjs` 已 289 行，5.3 开工先拆。安全类待办（#150、#151 等）用户说这一轮不要。本机验 Linux 用 OrbStack 容器（Notes 2026-12-07）。换机器：`git pull` 后说 recap，先 `git status`，再 `ls -A` 看根目录。
 
 ## TODO
+- [P2][OPEN][#154] **人读文档第五期算法设计的审查残留**（2026-12-07，一轮完整审查无 HIGH；M1～M4 与三条需求疑点当轮修，下面是没修的）：`check-design.mjs` 的 `rows` 是「从页面读回再比」的第二份比法，该并进 `check-arch-rows.mjs`；标题清理会吃掉收尾的粗体记号；断掉的软链让取事实抛错；注入点没有可下手的地方时报错带调用栈、观感像崩溃；`readable-docs.mjs` 289 行，下一样再接要先拆；`.claude/rules/file-structure.md` 与 readable-docs 技能还没提算法设计与 `scripts/lib/`（Task 5.6 一起补）；两套新契约测试里与旧版逐字节对照的那几条钉在提交 a487b03 上，CI 浅克隆取不到时显示跳过。复核轮（2026-12-07，无 HIGH，上一轮各条都修对了）新留的：规则表页首「现行规则 N 条」与首页一览里文档名、「规则表」两个链接没人比；出页面漏了隐去时，自检的报错会把没隐去的字原样打到标准错误；规则下第一句正文以「代码：」开头时会被当成字段、后面真的字段被丢（只认第一处的代价）；「代码」字段写成多行子列表时每行开头的「- 」照显。
+- [P2][OPEN][#155] **生成器起不来时，提交前自动重出的那一段悄悄放行**（2026-12-07，Task 5.1 实现者撞出）：装了新版却缺文件（这次是夹具里没拷 `scripts/lib/`）时，钩子退出码 0、没有任何提示，页面不再跟着重出而没人知道——REQ-DOC-006「同步」的缺口。方向：起不来时照配置漏项的做法提醒一句、不拦。第五期收尾时做。
+- [P2][OPEN][#156] **REQ-DOC-003 的另一半没人做：核心数据结构（字段含义、从哪来到哪去）与主流程图**（2026-12-07）：设计详述的模板里没有这两样，代码扫描也没取数据结构的字段（架构稿 §8 列的四件事里这一件没做）。算法设计的页面出来之后提方案给用户。
+- [P3][OPEN][#157] **本机既有债：十来套测试用了 Linux 写法的 `sed -i` 等，在这台 Mac 上中途中断**（2026-12-07）：`test-design-trace.sh` 第 275 行、人读文档十四套里的九套、`test-collect-feedback.sh` 三处，Mac 上合计 22 条失败；同一批在 Linux 容器里一条不失败。框架的目标平台是 Windows 与 Linux，CI 上不受影响。本机验收改在容器里跑（见 Notes 2026-12-07），这条不急着修。
 - [P2][OPEN][#153] **人读文档线等用户定的几件**（2026-12-03 从 11-24 断点搬来）：conflation 的模块分多细、层用哪一套、谁抽审说明；第五期算法设计补哪些模块的名单（材料盘点在 Notes 11-24 条）；fra 的 lutetia 与 mac-ts 的 conflation 要不要升；全局指令里过期的模型分配。
 - [P3][OPEN][#152] **这一轮的残留**（2026-12-03）：secret-exfil-guard 1777 行、doctor.sh 309 行；核心测试比例 0.85 左右（HEAD 0.835，见 #132）；code-reviewer 记忆索引过 5KB；存量：skill-builder 第六步指向主控里不存在的段、rules 里 code-review 与 red-blue-review 的自动触发说法与主控不一致、static-check 六处 shellcheck 提示；多宿主合计预算与旧版字符口径待确认。
 - [P2][OPEN][#151] **secret-exfil-guard 等用户裁的口径**（2026-12-03）：密钥名加不加 *.key / *.p12 / *.pfx；补不补反斜杠路径归一；带路径的 python 与别的解释器的 heredoc 放不放；数据 heredoc、续行 rsync 的误杀；公钥类文件；动词位上的裸口令要不要靠已知命令清单关；判定中抛异常要不要改成拦。Context：hook 文件头十二轮扩与「边界」段。
@@ -104,7 +110,7 @@ _Last updated: 2026-12-03_
 - [P2][OPEN][#125] **secret-exfil-guard 冒名清单残留**（2026-11-08，reviewer 第五轮）：`\. ./rc`（动词位不处理反斜杠）、trap 信号名小写（bash 不分大小写，正则只认大写）、`trap '\. ./rc'`、`trap 'eval ". ./rc"'`；前两条已在活 hook 上实证。
 - [P3][DONE][#124] **secret-exfil-guard 16KB 上限会拦超长 `git commit -m`**（2026-11-08，reviewer Low；有 stderr 提示，改用 -F 文件可绕开）。Context：Decisions 2026-11-08 命令替换条。**已完成（2026-11-08）**：字节上限改为只在有替换时生效，证据见 Done 同日第四批条。
 - [P3][DONE][#123] **three-file-sync-gate 的 C2a→C2b 转换没有单独用例；`test-three-file-sync-gate.sh:117` 注释过时**（2026-11-08，reviewer Low）。**已完成（2026-11-08）**：补 TS9（主 Agent 变异验证打得死）、注释改正。
-- [P3][OPEN][#122] **no-direct-code-guard 对 shell 写法（`>`、tee、`sed -i`）覆盖面待实测**（2026-11-08，evolution 提议 6 的闸侧缺口）。Context：与 #108（Cursor 下重定向绕过）同族，Claude Code 侧未实测。
+- [P3][OPEN][#122] **no-direct-code-guard 对 shell 写法（`>`、tee、`sed -i`）覆盖面待实测**（2026-11-08，evolution 提议 6 的闸侧缺口）。Context：与 #108（Cursor 下重定向绕过）同族，Claude Code 侧未实测。2026-12-07 补证：会话开着自动档时，harness 自己要求「改文件走 Bash（sed、heredoc、短脚本），不用编辑工具」，当天派出的七位子 Agent 全部照这条用 shell 写了代码、回执里都点了与派单「受保护路径走编辑工具」冲突；主 Agent 在自动档下同样被这样要求——铁律 1 这道闸在自动档下实际只剩自觉。
 - [P3][DONE][#121] **three-file-sync-gate advise 签名改按原因类型 C1 / C2，一小时最多一次**（2026-11-08，待用户裁；依据见 Notes 同日 gate-audit 条）。**已完成（2026-11-08）**：用户「继续」裁定；签名改为原因类型集合 {C1, C2a, C2b}，证据见 Done 同日第三批条与 Decisions 同日条。残留 #123。
 - [P3][OPEN][#120] **secret-exfil-guard Low：`cp ".env.example" ".env"`、`cp -- …`、`cp -fT …`、`cp ~/.ssh/.env.example /tmp/x` 多拦**（2026-11-08，reviewer）。
 - [P3][OPEN][#119] **secret-exfil-guard SE-116：`cp -r ~/.ssh /tmp/k` 目录本身不在密钥名表里，当前放行**（2026-11-08，既有缺口，用例注释保留）。
@@ -180,6 +186,7 @@ _Last updated: 2026-12-03_
 - **自建 agent benchmark**（参照 OpenHands SWEBench 77.6）：成本极高，现阶段不做，记「将来事」。
 
 ## Notes
+- 2026-12-07: 本机验 Linux（CI）行为：Docker 由 OrbStack 提供，`docker` 连不上多半是 OrbStack 停了，`orbctl start` 起（用户纠正「本机有办法搞Docker，你好好看看」）；测试镜像 `cc-base-test:local`（`node:24-slim` 加 git、python3、jq，CI 同款 Node 24），仓库只读挂进去、容器里 `cp -a` 一份再跑，`run-all.sh --level all` 约 4 分钟。容器里没有浏览器与 pwsh，`test-page-shots` 与 `.ps1` 回归照旧 SKIPPED。仓库 `.gitignore` 是 `/*`，根目录下的杂物 `git status` 看不见，验收子 Agent 的产物要 `ls -A` 看根目录——当天一个遗留的 `rep.js` 让 Linux 上 `test-ui-slop-scan` 假红了一次。
 - 2026-11-24: 人读文档第五期（原先叫第四期）的材料，在下游只读盘点过的实数：设计详述只有 1 份（62 万字节、五章、规则编号 336 个，管的是一组共 7 个模块），别的后端模块都没有；规格里带编号的需求只有 12 条、全在同一个前缀下，非测试代码里提到需求编号的文件 53 个；后端测试文件 279 个、测试函数 2249 个，前端测试文件 211 个、用例 1358 个，测试里提到规则编号的文件 84 个、提到需求编号的 17 个，另有一份 50 条的需求到测试对照表；口径库 3 份；上手类的现成文档 2 份（90 行与 1100 行）。
 - 2026-11-08: 双引号里的 `'` 现按字面保留，`cat ".env'"` 这类从误拦变放行（打开的是带引号字符的文件名，不是密钥），reviewer 判为改对。
 - 2026-11-08: hook 超时语义：官方 hooks 文档未写；第三方 issue 84656（2.1.223）实测超时后工具照常执行，即 fail-open。本仓 secret-exfil-guard 以 16KB / 500 兜底，不靠 5 秒 timeout。第四批复核：仍只有该 issue 的观察，无新证据。
