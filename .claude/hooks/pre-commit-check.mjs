@@ -14,7 +14,7 @@
 //   - 档位（profile.json）：off 静默放行；advise（fast 档）照跑照报但不 exit 2；block 走原逻辑
 import fs from 'node:fs';
 import path from 'node:path';
-import { projectDir, readStdinJson, git, run, say, errText, gateModeOf } from './lib/io.mjs';
+import { projectDir, readStdinJson, git, run, say, relaySaid, errText, gateModeOf } from './lib/io.mjs';
 import { gateLog } from './lib/gatelog.mjs';
 import { harnessEnabled, harnessExtInstalled, harnessExtMissingNotice, harnessRun, rcInContract, errHead } from './lib/harness.mjs';
 import { refreshReadableDocs } from './lib/readable-refresh.mjs';
@@ -187,9 +187,15 @@ async function main() {
   }
 }
 
-main().catch((e) => {
-  // 闸自身崩了 = 它没能证明这次 commit 过了编译门。本 hook 的输出形态是纯 stderr + exit 2，
-  // 没有 decision 通道；静默 exit 0 会把「门没跑成」伪装成「门过了」。
+// 本 hook 的输出形态（契约 docs/readable-spec/phase5-design-contract.md I 节）：话一律先写 stderr。
+// 拦下是纯 stderr + exit 2、stdout 留空——宿主把 stderr 交给 AI 当拦的理由，不靠 decision 通道。
+// 放行（退出码不是 2）而这一次说过话：退出码 0 时宿主不看 stderr，同样的话由 relaySaid 在 stdout 上
+// 再交一行 JSON，不带任何决定字段；没说话 stdout 照旧是空的。
+main().then(() => {
+  if (process.exitCode !== 2) relaySaid('PreToolUse');
+}, (e) => {
+  // 闸自身崩了 = 它没能证明这次 commit 过了编译门，按拦下处理、不交 JSON；
+  // 静默 exit 0 会把「门没跑成」伪装成「门过了」。
   say(`❌ pre-commit-check 自身异常，commit 被阻止：${errText(e)}`);
   process.exitCode = 2;
 });

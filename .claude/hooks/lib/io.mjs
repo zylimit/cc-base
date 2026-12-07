@@ -139,9 +139,46 @@ export function context(hookEventName, text) {
   emit({ hookSpecificOutput: { hookEventName, additionalContext: String(text) } });
 }
 
-/** 一行诊断到 stderr。 */
+/**
+ * 一行诊断到 stderr，写出去之后按先后记下来：退出码 0 时宿主不看 stderr，放行也要说的闸
+ * 在放行前调 relaySaid() 把这些话原样交给宿主（契约 docs/readable-spec/phase5-design-contract.md I 节）。
+ */
+const said = [];
 export function say(text) {
-  fs.writeSync(2, String(text) + '\n');
+  const s = String(text);
+  fs.writeSync(2, s + '\n');
+  said.push(s);
+}
+
+// systemMessage 是给人看的那一份：超过 600 字只留头尾各 300 字（I 节做法 1）。钩子的话头一句说出了什么事、
+// 末一句说现在怎样怎么办，中间多是子进程的原样输出——只留前头，后一半就丢了。
+const SYSTEM_MESSAGE_MAX = 600;
+const SYSTEM_MESSAGE_KEEP = 300;
+
+/** 超长截头尾，中间换成一句「略去多少字」；字数按码点算，一个汉字算一个（Array.from）。 */
+function headTail(text) {
+  const chars = Array.from(text);
+  if (chars.length <= SYSTEM_MESSAGE_MAX) return text;
+  const head = chars.slice(0, SYSTEM_MESSAGE_KEEP).join('');
+  const tail = chars.slice(-SYSTEM_MESSAGE_KEEP).join('');
+  return `${head}…（中间略去 ${chars.length - 2 * SYSTEM_MESSAGE_KEEP} 字，共 ${chars.length} 字）…${tail}`;
+}
+
+/**
+ * 放行时把这一次 say() 说过的话交给宿主：stdout 上一行 JSON（I 节做法 1）。
+ * additionalContext 是全文——按说的先后、每句之间一个换行，与 stderr 一字不差，宿主放在工具结果旁边交给 AI；
+ * 顶层 systemMessage 显示给人，超长截头尾。嵌套形态同 context()，Cursor 也收。不带 permissionDecision
+ * 等任何决定字段：放不放行照旧走宿主自己的权限流程。
+ * 没说过话什么都不出；拦下（退出码 2）与闸自身崩了时调用方别调——那时 stderr 就是交给 AI 的理由，stdout 要空。
+ */
+export function relaySaid(hookEventName) {
+  if (!said.length) return;
+  try {
+    const text = said.join('\n');
+    emit({ systemMessage: headTail(text), hookSpecificOutput: { hookEventName, additionalContext: text } });
+  } catch (_e) {
+    // I 节第 5 条：这一行自己出错，不改退出码、不再追加别的输出——同样的话 stderr 上已经有一份
+  }
 }
 
 /** 拦停：靠 stdout 的 decision JSON，不靠退出码（Stop / PreCompact / UserPromptExpansion 的契约）。 */

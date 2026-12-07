@@ -94,3 +94,23 @@
   - design-trace 把它们记成结构缺口（文字输出 `[结构]`、`--json` 的 `kind: "structure"`），报数行与 JSON 的形状不变；生成器原样进 `designDocs[i].gaps`，首页的结构缺口一段与 `check` 照 D、E 两节已有的走，不加读回标记。
 - **不变的**：没有数据结构表的设计详述，design-trace 的输出与退出码、`build --facts-json` 与整套页面逐字节不变，`test-design-trace.sh` 与 `test-readable-design-*.sh` 原样全过。字段、含义、从哪来、到哪去是给人读的话，不核；字段名、类型对不对也不核。
 - **测试预算**：不超过 70 行，夹具合成：代码位置都在的不报；文件不在、名字找不到、没写、走出项目根各报一句，句子逐字比；带占位的行、接着写的行不报，只有字段这类格还留着占位的照报；别的段里同样表头的表不认；二级标题「数据结构」下的表也认；生成器首页结构缺口一段与 design-trace 是同一句；主流程三步在章页上画出步骤图（`data-fig`，守）；没有数据结构表的项目 design-trace 的输出与改动前逐字节相同（守）。
+
+## I. 提交时的提醒送到人和 AI 手里（#155，第五期收尾）
+
+- **缘起**：pre-commit-check 是 PreToolUse 钩子，放行（退出码 0）时说的话只写在标准错误上。照 Claude Code 的钩子约定，退出码 0 时标准错误不进 AI 的上下文，也不显示给人，只有调试日志里有（官方文档 hooks 一页「Exit code 0」：Claude never sees stderr from a hook that exits 0）。于是 phase1 I 节第 1、5、13、14 条那些「不拦、但要说」的话——人读文档没重出（生成器起不来、build 失败、落盘前自检没过）、说明待更新、配置漏项、结构变坏——连同 fast 档放行的欠账、大仓引擎包没装，实际上谁都没看到。第五期实现者撞见的「生成器起不来，钩子退出码 0、没有任何提示」就是这一条。
+- **做法**（`.claude/hooks/pre-commit-check.mjs`，共用的写法放 `.claude/hooks/lib/io.mjs`）：
+  1. 这一次放行，而钩子这一次说过话：标准输出上出一行 JSON。`hookSpecificOutput.hookEventName` 是 `PreToolUse`，`hookSpecificOutput.additionalContext` 是这一次经 `say()` 说过的全部话，按说的先后、每句之间一个换行，与标准错误上的一字不差。顶层 `systemMessage` 是同一段话；超过 600 字（按字符数，一个汉字算一个）时只留头 300 字与尾 300 字，中间换成「…（中间略去 K 字，共 N 字）…」。钩子的话头一句说出了什么事，末一句说现在怎样、怎么办（「现在与来源不同步——不拦这次提交，修好后手跑 build 再提交一次」「fast 档不拦本次 commit——欠账仍在」），中间多是子进程的原样输出；只留前头，后一半就丢了。不带 `permissionDecision` 等任何决定字段——放不放行照旧走宿主自己的权限流程。
+  2. 这一次没说话：标准输出什么都不出，同现在。
+  3. 拦下（退出码 2）：标准输出什么都不出。标准错误就是拦的理由，宿主本来就交给 AI。
+  4. 标准错误照旧写，一字不改：终端里手跑、测试与别的宿主照旧看得到。
+  5. 出这一行 JSON 自己出错：不改退出码，也不再追加别的输出。
+- **范围**：只改 pre-commit-check 这一道，连同它调用的 `lib/readable-refresh.mjs` 说的话。别的 PreToolUse 钩子在提醒档有同一个毛病（tdd-gate 的 standard 档、no-direct-code-guard 的 advise 档），这一单不碰。档位层 `lib/tier.mjs` 有两句直接写标准错误、不经 `say()`（找不到 git；闸没登记在 profile.hooks 里），不在这一行 JSON 里，随 #162 一并处理。
+- **宿主的长度上限**：官方文档写明 `additionalContext` 超过 1 万字时，宿主把全文存成文件，只给 AI 开头一段预览和文件路径，不会叫 AI 去读那个文件。这里照 dev-builder「喂模型不截断」交全文、不自己截。人读文档那几句排在编译检查之前；但重出失败时 build 自己的输出很长、或 fast 档 tsc、ruff 的原样输出很长时，末一句（「…修好后手跑 build 再提交一次」「[fast] …欠账仍在」）会落到预览外，记在 #165 待定。
+- **不变的**：退出码、拦不拦、记账（gate-block.log）一行不变；没话说的提交标准输出依旧是空的；现有跑这道钩子的六套测试原样全过——哪条断言因为合并了两路输出、多数出一行而变红，回执里点名，不改测试。
+- **测试预算**：不超过 40 行，夹具合成：
+  - 生成器起不来（拿掉 `scripts/lib/`）：退出码 0，标准输出恰好一行 JSON，`additionalContext` 与 `systemMessage` 里都有「人读文档重出失败」和「不同步」，没有 `permissionDecision`。
+  - 配置漏项：JSON 里有「配置没跟上项目」。
+  - fast 档页面没暂存：退出码 0，JSON 里有「[fast]」。
+  - 话超过 600 字：`systemMessage` 恰是头 300 字、标记、尾 300 字，`additionalContext` 是全文。
+  - 拦下：标准输出为空（守）。
+  - 没话说：标准输出为空（守）。

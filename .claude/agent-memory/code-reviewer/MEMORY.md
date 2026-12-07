@@ -23,7 +23,7 @@
 - [追溯扫描与范围通配](pattern_traceability-scanner-and-scope-globs.md) — 解析不到=0 缺口 rc 0
 - [shell 改 frontmatter](pattern_frontmatter-shell-rewriters.md) — CRLF、行内注释当值
 - [提醒去重 / 包壳检查](pattern_dedup-state-and-wrapper-check.md) — clean 后重登记被吞
-- [hook 输出形态迁移](pattern_output-shape-migration-differential.md) — HEAD 新旧对拍
+- [hook 输出形态迁移](pattern_output-shape-migration-differential.md) — HEAD 新旧对拍；放行转交量阈值、孤立代理项
 - [hook 注册面双形态](pattern_registration-form-dual-support.md) — 升级造新增 hook
 - [上游同步与生成器](pattern_vendor-sync-and-generator-attacks.md) — 孤儿、闸败留半成品
 - [建表取事实与隐去](pattern_ddl-facts-and-page-redaction.md) — DROP/RENAME 级联漏
