@@ -2,7 +2,7 @@
 //   比较，mtime 在 checkout 1ms 先后下会假阳性）。
 // C1：未提交改动里有代码/家底文件（.sh/.ps1/.mjs/.cjs/.ts/.tsx/.js/.jsx/.py/.css/.go/.rs，以及 .claude/
 //     下的家底 CLAUDE.md/agents/skills/settings.json 等；排除 .claude/evidence/node_modules/out/
-//     dist，以及 .claude/ 之外的多宿主桥接壳 .agents/ .cursor/ .cac/ .codex/ .opencode/ .muse/——别的宿主的安装物，不是本项目的
+//     dist，以及 .claude/ 之外的多宿主桥接壳 .agents/ .cursor/ .cac/ .codex/ .opencode/ .muse/ .ccb/——别的宿主的安装物，不是本项目的
 //     产品代码；.claude/ 之下的同名目录仍算家底）且 progress.md 不在改动集 → 拦停提醒同步。
 // C2：改动集含 Product-Spec.md 但不含 Product-Spec-CHANGELOG.md（或反之）→ 需求变更漏记。
 //     只校验存在的文件——Spec/CHANGELOG 任一不存在则不强造、不拦停（框架本体可无 Spec）。

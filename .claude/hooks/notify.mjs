@@ -5,7 +5,9 @@
 // 代发（hook 进程无 /dev/tty，直写会失败；terminalSequence 是官方指定通道）。
 // Notification 事件忽略退出码与 stderr，terminalSequence 照常生效。
 // 不拦任何东西，纯可见性；地板闸（profile.floor），任何档位都改不了——fast 档不是「不用通知我」。
-import { readStdinJson, emit } from './lib/io.mjs';
+import { readStdinJson, emit, isCcbWorker } from './lib/io.mjs';
+
+if (isCcbWorker()) process.exit(0);
 
 const OSC = '\u001b]777;notify;Claude Code;';
 const BEL = '\u0007\u0007';

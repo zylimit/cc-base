@@ -610,6 +610,80 @@ chk "$([ "$RC" -eq 0 ] && advised "$OUT" && echo 0 || echo 1)" \
 
 # ---------------------------------------------------------------------------
 echo ""
+echo "--- CCB_BASE_ROLE=worker 多 Agent Worker 角色感知 + .ccb/ 豁免 ---"
+
+SB=$(newsb ccb-worker-nd)
+CCB_BASE_ROLE=worker run_hook no-direct-code-guard "$SB" '{"tool_input":{"file_path":"src/app.ts"}}'
+chk "$([ "$RC" -eq 0 ] && silent && echo 0 || echo 1)" \
+    "CW-1 CCB_BASE_ROLE=worker 写业务源码 → no-direct-code-guard 静默放行" \
+    "rc=0 无输出" "rc=$RC out=[$(show "$OUT")] err=[$(show "$ERRT")]"
+
+CCB_BASE_ROLE=commander run_hook no-direct-code-guard "$SB" '{"tool_input":{"file_path":"src/app.ts"}}'
+chk "$([ "$RC" -eq 2 ] && [ -n "$ERRT" ] && echo 0 || echo 1)" \
+    "CW-2 CCB_BASE_ROLE=commander 写业务源码 → 照旧 exit 2 拦截（主控不受豁免）" \
+    "rc=2 且 stderr 非空" "rc=$RC out=[$(show "$OUT")] err=[$(show "$ERRT")]"
+
+run_hook no-direct-code-guard "$SB" '{"tool_input":{"file_path":".ccb/lib/helper.mjs"}}'
+chk "$([ "$RC" -eq 0 ] && silent && echo 0 || echo 1)" \
+    "CW-3 .ccb/ 目录路径 → no-direct-code-guard 豁免放行" \
+    "rc=0 无输出" "rc=$RC out=[$(show "$OUT")] err=[$(show "$ERRT")]"
+
+SB=$(newsb ccb-worker-stop progress git)
+printf 'src/app.ts\n' > "$SB/.claude/.needs-review"
+printf 'echo more\n' >> "$SB/src/app.sh"
+set_tier "$SB" strict
+CCB_BASE_ROLE=worker run_hook stop-gate "$SB" ''
+CW_SG_RC=$RC; CW_SG_SILENT=$(silent && echo Y || echo N)
+CCB_BASE_ROLE=worker run_hook three-file-sync-gate "$SB" ''
+CW_TF_RC=$RC; CW_TF_SILENT=$(silent && echo Y || echo N)
+CCB_BASE_ROLE=worker run_hook tdd-gate "$SB" '{"tool_name":"Agent","tool_input":{"subagent_type":"implementer","prompt":"修线上 bug：崩溃"}}'
+CW_TD_RC=$RC; CW_TD_SILENT=$(silent && echo Y || echo N)
+CCB_BASE_ROLE=worker run_hook precompact-gate "$SB" ''
+CW_PC_RC=$RC; CW_PC_SILENT=$(silent && echo Y || echo N)
+CCB_BASE_ROLE=worker run_hook recap-on-dirty "$SB" ''
+CW_RD_RC=$RC; CW_RD_SILENT=$(silent && echo Y || echo N)
+CCB_BASE_ROLE=worker run_hook detect-feedback-signal "$SB" '{"prompt":"你搞错了，不是这样"}'
+CW_DF_RC=$RC; CW_DF_SILENT=$(silent && echo Y || echo N)
+CCB_BASE_ROLE=worker run_hook notify "$SB" '{"message":"worker bg"}'
+CW_NT_RC=$RC; CW_NT_SILENT=$(silent && echo Y || echo N)
+chk "$([ "$CW_SG_RC" -eq 0 ] && [ "$CW_SG_SILENT" = Y ] && [ "$CW_TF_RC" -eq 0 ] && [ "$CW_TF_SILENT" = Y ] \
+      && [ "$CW_TD_RC" -eq 0 ] && [ "$CW_TD_SILENT" = Y ] && [ "$CW_PC_RC" -eq 0 ] && [ "$CW_PC_SILENT" = Y ] \
+      && [ "$CW_RD_RC" -eq 0 ] && [ "$CW_RD_SILENT" = Y ] && [ "$CW_DF_RC" -eq 0 ] && [ "$CW_DF_SILENT" = Y ] \
+      && [ "$CW_NT_RC" -eq 0 ] && [ "$CW_NT_SILENT" = Y ] && echo 0 || echo 1)" \
+    "CW-4 CCB_BASE_ROLE=worker 下 7 个主控专属闸/通知即使 strict 档也全部 rc=0 静默放行" \
+    "stop/three-file/tdd/precompact/recap/feedback/notify 均 rc=0 静默" \
+    "sg=$CW_SG_RC/$CW_SG_SILENT tf=$CW_TF_RC/$CW_TF_SILENT td=$CW_TD_RC/$CW_TD_SILENT pc=$CW_PC_RC/$CW_PC_SILENT rd=$CW_RD_RC/$CW_RD_SILENT df=$CW_DF_RC/$CW_DF_SILENT nt=$CW_NT_RC/$CW_NT_SILENT"
+
+SB=$(newrepo_remote cw-ap); ahead_by_one "$SB"
+CCB_BASE_ROLE=worker run_hook auto-push "$SB" '{"tool_input":{"command":"git commit -m t"}}'
+chk "$([ "$RC" -eq 0 ] && ! synced "$SB" && echo 0 || echo 1)" \
+    "CW-5 CCB_BASE_ROLE=worker 下 auto-push 静默跳过（不替主控乱推远端）" \
+    "rc=0 且远端未被推送" "rc=$RC 已同步=$(synced "$SB" && echo Y || echo N)"
+
+SB=$(newsb cw-ce)
+mkdir -p "$SB/.claude/feedback"
+printf '# Feedback Index\n- [甲](a.md) — 描述\n' > "$SB/.claude/feedback/FEEDBACK-INDEX.md"
+CCB_BASE_ROLE=worker run_hook check-evolution "$SB" ''
+chk "$([ "$RC" -eq 0 ] && silent && echo 0 || echo 1)" \
+    "CW-6 CCB_BASE_ROLE=worker 下 check-evolution 静默跳过" \
+    "rc=0 无输出" "rc=$RC out=[$(show "$OUT")] err=[$(show "$ERRT")]"
+
+SB=$(newsb cw-keep)
+CCB_BASE_ROLE=worker run_hook mark-review-needed "$SB" '{"tool_input":{"file_path":"src/worker.ts"}}'
+CW_MR_SRC=$(grep -qxF 'src/worker.ts' "$SB/.claude/.needs-review" 2>/dev/null && echo Y || echo N)
+CCB_BASE_ROLE=worker run_hook mark-review-needed "$SB" '{"tool_input":{"file_path":".ccb/ccb.config"}}'
+CW_MR_CCB=$(grep -qF '.ccb/' "$SB/.claude/.needs-review" 2>/dev/null && echo Y || echo N)
+CCB_BASE_ROLE=worker run_hook secret-exfil-guard "$SB" '{"tool_input":{"command":"cat .env"}}'
+CW_SE_RC=$RC
+CCB_BASE_ROLE=worker run_hook dangerous-pkill-guard "$SB" '{"tool_input":{"command":"pkill -f node"}}'
+CW_PK_RC=$RC
+chk "$([ "$CW_MR_SRC" = Y ] && [ "$CW_MR_CCB" = N ] && [ "$CW_SE_RC" -eq 2 ] && [ "$CW_PK_RC" -eq 2 ] && echo 0 || echo 1)" \
+    "CW-7 CCB_BASE_ROLE=worker 仍保留 mark-review-needed（且豁免 .ccb/）与全部安全地板（secret-exfil/dangerous-pkill 照旧 exit 2）" \
+    "登记 src/worker.ts、不登记 .ccb/ccb.config、secret=2、pkill=2" \
+    "src=$CW_MR_SRC ccb=$CW_MR_CCB secret=$CW_SE_RC pkill=$CW_PK_RC"
+
+# ---------------------------------------------------------------------------
+echo ""
 echo "==== test-hooks-node：PASS=$PASS FAIL=$FAIL ===="
 if [ "$FAIL" -gt 0 ]; then
     echo "test-hooks-node: failed（上面点名了是哪个 hook 的主路径变了）" >&2

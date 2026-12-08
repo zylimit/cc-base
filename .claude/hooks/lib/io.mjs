@@ -248,7 +248,7 @@ export function porcelainZ(root, extraArgs = []) {
  * 判定顺序即优先级：三文档按全名先认，再滤掉不算数的，剩下才按扩展名与 .claude/ 家底算代码。
  *   'ignore' —— evidence 是机器写的旁路账本，node_modules/out/dist 是产物，
  *               .claude/.tdd-exempt|.red-verified 是 tdd-gate 的运行态标记：touch 一下不是改家底。
- *               .agents/ .cursor/ .cac/ .codex/ .opencode/ .muse/ 是多宿主桥接壳：别的宿主的安装物，不是本项目的产品代码，
+ *               .agents/ .cursor/ .cac/ .codex/ .opencode/ .muse/ .ccb/ 是多宿主桥接壳：别的宿主的安装物，不是本项目的产品代码，
  *               没进 .gitignore 时壳里的 .mjs 会被按扩展名算成代码，所以不分扩展名都不算数。
  *               只认 .claude/ 之外的（顶层或嵌套在别的目录里）——.claude/ 之下的同名目录仍算家底。
  * 判「改了要记 progress」的闸共用这一份表，各闸再把 kind 映射回自己的标志。
@@ -260,7 +260,7 @@ export function classifyChange(p) {
   if (p === 'Product-Spec-CHANGELOG.md') return 'changelog';
   if (/(^|\/)(\.claude\/evidence|node_modules|out|dist)\//.test(p)) return 'ignore';
   if (/(^|\/)\.claude\/\.(tdd-exempt|red-verified)$/.test(p)) return 'ignore';
-  if (/(^|\/)(\.agents|\.cursor|\.cac|\.codex|\.opencode|\.muse)\//.test(p) && !/(^|\/)\.claude\//.test(p)) return 'ignore';
+  if (/(^|\/)(\.agents|\.cursor|\.cac|\.codex|\.opencode|\.muse|\.ccb)\//.test(p) && !/(^|\/)\.claude\//.test(p)) return 'ignore';
   if (/\.(sh|ps1|mjs|cjs|ts|tsx|js|jsx|py|css|go|rs)$/.test(p) || /(^|\/)\.claude\//.test(p)) return 'code';
   return 'other';
 }
@@ -326,6 +326,16 @@ const FALLBACK_GUARDS = new Set([
 ]);
 const FALLBACK_ADVISE = new Set(['stop-gate', 'tdd-gate', 'three-file-sync-gate', 'design-detail-sync']);
 
+/** CCB 多 Agent 编排下的后台 Worker（CCB_BASE_ROLE=worker）：跳过主控专属闸，保留全部安全地板与改动记账。 */
+export function isCcbWorker() {
+  return String(process.env.CCB_BASE_ROLE || '').trim().toLowerCase() === 'worker';
+}
+
+const CCB_WORKER_SKIP_HOOKS = new Set([
+  'no-direct-code-guard', 'stop-gate', 'three-file-sync-gate', 'design-detail-sync',
+  'tdd-gate', 'precompact-gate', 'auto-push', 'detect-feedback-signal', 'check-evolution', 'recap-on-dirty',
+]);
+
 /**
  * 档位总闸：这个闸此刻该怎么跑（'off' 静默 / 'advise' 只提醒 / 'block' 拦停 / 'on' 记账）。
  * 动态 import 而不是静态——tier 判定库缺失/损坏时不许把 hook 自己带崩，退到 standard 列走严格：
@@ -333,6 +343,7 @@ const FALLBACK_ADVISE = new Set(['stop-gate', 'tdd-gate', 'three-file-sync-gate'
  * 全部非地板 hook 共用这一份：换档位实现时只改这里，挨个改漏一个就是一个静默走旧档的闸。
  */
 export async function gateModeOf(hookId) {
+  if (isCcbWorker() && CCB_WORKER_SKIP_HOOKS.has(hookId)) return 'off';
   try {
     const m = await import('./tier.mjs');
     return m.gateMode(hookId);
