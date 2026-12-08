@@ -331,9 +331,99 @@ export function isCcbWorker() {
   return String(process.env.CCB_BASE_ROLE || '').trim().toLowerCase() === 'worker';
 }
 
+/** CCB 多 Agent 编排下的主控（CCB_BASE_ROLE=commander）。 */
+export function isCcbCommander() {
+  return String(process.env.CCB_BASE_ROLE || '').trim().toLowerCase() === 'commander';
+}
+
+const CCB_ACTIVE_JOB_STATUSES = new Set(['accepted', 'queued', 'running']);
+const CCB_ACTIVE_EDGE_STATES = new Set(['pending', 'child_completed']);
+const CCB_INFLIGHT_STALE_MS = 2 * 3600 * 1000;
+
+function isFreshTimestamp(ts, fallbackMtimeMs, nowMs) {
+  if (typeof ts === 'string' && ts.trim()) {
+    const parsed = Date.parse(ts);
+    if (Number.isFinite(parsed)) return (nowMs - parsed) < CCB_INFLIGHT_STALE_MS;
+  }
+  return (nowMs - fallbackMtimeMs) < CCB_INFLIGHT_STALE_MS;
+}
+
+/**
+ * 判 CCB 主控此刻是否有在途未终态的异步子任务（jobs.jsonl / callbacks/edges.jsonl）。
+ * 有在途任务时 stop-gate / three-file-sync-gate 自动让行，让 commander 立即空闲接收回调，避免死锁或白空转。
+ * 单宿主模式（未设 CCB_BASE_ROLE=commander）直接返回 false，零磁盘开销、零行为变化。
+ */
+export function hasActiveCcbJobs(root = projectDir()) {
+  if (!isCcbCommander()) return false;
+  try {
+    const nowMs = Date.now();
+    const selfActor = String(process.env.CCB_CALLER_ACTOR || 'commander').trim();
+    const callerRuntimeDir = String(process.env.CCB_CALLER_RUNTIME_DIR || '').trim();
+    const agentsDir = callerRuntimeDir
+      ? path.dirname(path.resolve(callerRuntimeDir))
+      : path.join(path.resolve(root), '.ccb', 'agents');
+    const runtimeRoot = path.dirname(agentsDir);
+
+    if (fs.existsSync(agentsDir) && fs.statSync(agentsDir).isDirectory()) {
+      for (const ent of fs.readdirSync(agentsDir, { withFileTypes: true })) {
+        if (!ent.isDirectory() || ent.name === selfActor) continue;
+        const jobsFile = path.join(agentsDir, ent.name, 'jobs.jsonl');
+        if (!fs.existsSync(jobsFile)) continue;
+        const st = fs.statSync(jobsFile);
+        if ((nowMs - st.mtimeMs) >= CCB_INFLIGHT_STALE_MS) continue;
+        const latest = new Map();
+        for (const line of fs.readFileSync(jobsFile, 'utf8').split(/\r?\n/)) {
+          const s = line.trim();
+          if (!s || s[0] !== '{') continue;
+          try {
+            const rec = JSON.parse(s);
+            if (rec && rec.job_id) latest.set(String(rec.job_id), rec);
+          } catch (_e) { /* ignore partial trailing line */ }
+        }
+        for (const rec of latest.values()) {
+          if (CCB_ACTIVE_JOB_STATUSES.has(String(rec.status || '')) && isFreshTimestamp(rec.updated_at, st.mtimeMs, nowMs)) {
+            return true;
+          }
+        }
+      }
+    }
+
+    const edgesFile = path.join(runtimeRoot, 'ccbd', 'callbacks', 'edges.jsonl');
+    if (fs.existsSync(edgesFile)) {
+      const st = fs.statSync(edgesFile);
+      if ((nowMs - st.mtimeMs) < CCB_INFLIGHT_STALE_MS) {
+        const latest = new Map();
+        for (const line of fs.readFileSync(edgesFile, 'utf8').split(/\r?\n/)) {
+          const s = line.trim();
+          if (!s || s[0] !== '{') continue;
+          try {
+            const rec = JSON.parse(s);
+            if (rec && rec.edge_id) latest.set(String(rec.edge_id), rec);
+          } catch (_e) { /* ignore partial line */ }
+        }
+        for (const rec of latest.values()) {
+          if (
+            String(rec.callback_target_agent || '') === selfActor &&
+            CCB_ACTIVE_EDGE_STATES.has(String(rec.state || '')) &&
+            isFreshTimestamp(rec.updated_at || rec.created_at, st.mtimeMs, nowMs)
+          ) {
+            return true;
+          }
+        }
+      }
+    }
+  } catch (_e) {
+    return false;
+  }
+  return false;
+}
+
 const CCB_WORKER_SKIP_HOOKS = new Set([
   'no-direct-code-guard', 'stop-gate', 'three-file-sync-gate', 'design-detail-sync',
   'tdd-gate', 'precompact-gate', 'auto-push', 'detect-feedback-signal', 'check-evolution', 'recap-on-dirty',
+]);
+const CCB_COMMANDER_INFLIGHT_YIELD_HOOKS = new Set([
+  'stop-gate', 'three-file-sync-gate', 'design-detail-sync',
 ]);
 
 /**
@@ -344,6 +434,7 @@ const CCB_WORKER_SKIP_HOOKS = new Set([
  */
 export async function gateModeOf(hookId) {
   if (isCcbWorker() && CCB_WORKER_SKIP_HOOKS.has(hookId)) return 'off';
+  if (CCB_COMMANDER_INFLIGHT_YIELD_HOOKS.has(hookId) && hasActiveCcbJobs()) return 'off';
   try {
     const m = await import('./tier.mjs');
     return m.gateMode(hookId);

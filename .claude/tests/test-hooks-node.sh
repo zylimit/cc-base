@@ -685,6 +685,40 @@ chk "$([ "$CW_MR_SRC" = Y ] && [ "$CW_MR_CCB" = N ] && [ "$CW_SE_RC" -eq 2 ] && 
     "登记 src/worker.ts、不登记 .ccb/ccb.config、secret=2、pkill=2" \
     "src=$CW_MR_SRC ccb=$CW_MR_CCB secret=$CW_SE_RC pkill=$CW_PK_RC"
 
+SB=$(newsb cw-cmd-inflight progress git)
+printf 'src/app.sh\n' > "$SB/.claude/.needs-review"
+printf 'echo more\n' >> "$SB/src/app.sh"
+set_tier "$SB" strict
+mkdir -p "$SB/.ccb/agents/coder" "$SB/.ccb/agents/commander" "$SB/.ccb/ccbd/callbacks"
+NOW_ISO=$(node -e 'process.stdout.write(new Date().toISOString())')
+printf '{"job_id":"job_1","agent_name":"coder","status":"running","updated_at":"%s"}\n' "$NOW_ISO" > "$SB/.ccb/agents/coder/jobs.jsonl"
+CCB_BASE_ROLE=commander CCB_CALLER_ACTOR=commander CCB_CALLER_RUNTIME_DIR="$SB/.ccb/agents/commander" run_hook stop-gate "$SB" ''
+CW8_SG_RC=$RC; CW8_SG_SILENT=$(silent && echo Y || echo N)
+CCB_BASE_ROLE=commander CCB_CALLER_ACTOR=commander CCB_CALLER_RUNTIME_DIR="$SB/.ccb/agents/commander" run_hook three-file-sync-gate "$SB" ''
+CW8_TF_RC=$RC; CW8_TF_SILENT=$(silent && echo Y || echo N)
+chk "$([ "$CW8_SG_RC" -eq 0 ] && [ "$CW8_SG_SILENT" = Y ] && [ "$CW8_TF_RC" -eq 0 ] && [ "$CW8_TF_SILENT" = Y ] && echo 0 || echo 1)" \
+    "CW-8 CCB commander 有在途 running 子任务时（即使 strict 档）stop-gate 与 three-file-sync-gate 静默让行，不卡异步回调" \
+    "两者均 rc=0 静默" "sg=$CW8_SG_RC/$CW8_SG_SILENT tf=$CW8_TF_RC/$CW8_TF_SILENT"
+
+printf '{"job_id":"job_1","agent_name":"coder","status":"completed","updated_at":"%s"}\n' "$NOW_ISO" >> "$SB/.ccb/agents/coder/jobs.jsonl"
+CCB_BASE_ROLE=commander CCB_CALLER_ACTOR=commander CCB_CALLER_RUNTIME_DIR="$SB/.ccb/agents/commander" run_hook stop-gate "$SB" ''
+CW9_SG_BLK=$(blocked "$OUT" && echo Y || echo N)
+CCB_BASE_ROLE=commander CCB_CALLER_ACTOR=commander CCB_CALLER_RUNTIME_DIR="$SB/.ccb/agents/commander" run_hook three-file-sync-gate "$SB" ''
+CW9_TF_ADV=$(advised "$OUT" && echo Y || echo N)
+chk "$([ "$CW9_SG_BLK" = Y ] && [ "$CW9_TF_ADV" = Y ] && echo 0 || echo 1)" \
+    "CW-9 在途子任务全部 completed 后，commander 收尾时 stop-gate 恢复拦停、three-file-sync-gate 恢复提醒" \
+    "stop-gate=block, three-file=advise" "sg_block=$CW9_SG_BLK tf_advise=$CW9_TF_ADV"
+
+printf '{"edge_id":"e1","callback_target_agent":"commander","state":"pending","updated_at":"%s"}\n' "$NOW_ISO" > "$SB/.ccb/ccbd/callbacks/edges.jsonl"
+CCB_BASE_ROLE=commander CCB_CALLER_ACTOR=commander CCB_CALLER_RUNTIME_DIR="$SB/.ccb/agents/commander" run_hook stop-gate "$SB" ''
+CW10_PEND=$(silent && echo Y || echo N)
+printf '{"edge_id":"e1","callback_target_agent":"commander","state":"done","updated_at":"%s"}\n' "$NOW_ISO" >> "$SB/.ccb/ccbd/callbacks/edges.jsonl"
+CCB_BASE_ROLE=commander CCB_CALLER_ACTOR=commander CCB_CALLER_RUNTIME_DIR="$SB/.ccb/agents/commander" run_hook stop-gate "$SB" ''
+CW10_DONE=$(blocked "$OUT" && echo Y || echo N)
+chk "$([ "$CW10_PEND" = Y ] && [ "$CW10_DONE" = Y ] && echo 0 || echo 1)" \
+    "CW-10 callbacks/edges.jsonl 有 pending 回调边时 commander 静默让行，done 后恢复拦停" \
+    "pending=静默, done=block" "pending=$CW10_PEND done=$CW10_DONE"
+
 # ---------------------------------------------------------------------------
 echo ""
 echo "==== test-hooks-node：PASS=$PASS FAIL=$FAIL ===="
