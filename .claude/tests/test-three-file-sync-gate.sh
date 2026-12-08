@@ -414,6 +414,7 @@ CC_ROWS='壳|ignore|.agents/scripts/doctor.mjs
 壳|ignore|.opencode/plugin/hook.mjs
 壳|ignore|.muse/scripts/adapter.mjs
 壳|ignore|.ccb/bridge/doctor.mjs
+壳|ignore|.ccb-base/bridge/doctor.mjs
 壳|ignore|sub/.agents/x.mjs
 壳|ignore|sub/.cursor/x.mjs
 壳|ignore|a/b/.cac/y.sh
@@ -421,6 +422,7 @@ CC_ROWS='壳|ignore|.agents/scripts/doctor.mjs
 壳|ignore|sub/.opencode/y.ts
 壳|ignore|a/b/.muse/z.sh
 壳|ignore|sub/.ccb/x.mjs
+壳|ignore|sub/.ccb-base/x.mjs
 壳|ignore|.cursor/rules/base.mdc
 对照|progress|progress.md
 对照|code|.claude/CLAUDE.md
@@ -429,6 +431,7 @@ CC_ROWS='壳|ignore|.agents/scripts/doctor.mjs
 对照|code|.claude/.cursor/x.mjs
 对照|code|.claude/.codex/x.mjs
 对照|code|.claude/.ccb/x.mjs
+对照|code|.claude/.ccb-base/x.mjs
 对照|code|.claude/skills/foo/.agents/x.mjs
 对照|code|.claude/skills/foo/.opencode/x.mjs
 对照|code|.claude/agents/.cac/x.md
@@ -450,6 +453,7 @@ CC_ROWS='壳|ignore|.agents/scripts/doctor.mjs
 对照|other|.cac
 对照|other|.codex
 对照|other|.ccb
+对照|other|.ccb-base
 对照|other|README.md'
 cc_got=$(node --input-type=module -e '
 import { pathToFileURL } from "node:url";

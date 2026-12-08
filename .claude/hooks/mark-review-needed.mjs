@@ -113,7 +113,7 @@ runFailOpen(async () => {
   rel = folded;
 
   // 豁免 1：基础设施/框架自身（顶层锚定，由独立 code-reviewer 手动审，不进自动闸门）
-  if (/^(tools|\.claude|\.ccb)\//.test(rel)) return;
+  if (/^(tools|\.claude|\.ccb(?:-base)?)\//.test(rel)) return;
   // 豁免 2：文档/配置类（按最终扩展名白名单）
   if (/\.(md|txt|json|yaml|yml|toml|lock|log|gitignore|prettierrc|eslintrc)$/.test(rel)) return;
   if (/\.env(\.(local|development|production|test))?$/.test(rel)) return;

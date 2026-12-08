@@ -624,9 +624,11 @@ chk "$([ "$RC" -eq 2 ] && [ -n "$ERRT" ] && echo 0 || echo 1)" \
     "rc=2 且 stderr 非空" "rc=$RC out=[$(show "$OUT")] err=[$(show "$ERRT")]"
 
 run_hook no-direct-code-guard "$SB" '{"tool_input":{"file_path":".ccb/lib/helper.mjs"}}'
-chk "$([ "$RC" -eq 0 ] && silent && echo 0 || echo 1)" \
-    "CW-3 .ccb/ 目录路径 → no-direct-code-guard 豁免放行" \
-    "rc=0 无输出" "rc=$RC out=[$(show "$OUT")] err=[$(show "$ERRT")]"
+CW_ND_CCB=$RC
+run_hook no-direct-code-guard "$SB" '{"tool_input":{"file_path":".ccb-base/lib/helper.mjs"}}'
+chk "$([ "$CW_ND_CCB" -eq 0 ] && [ "$RC" -eq 0 ] && silent && echo 0 || echo 1)" \
+    "CW-3 .ccb/ 与 .ccb-base/ 目录路径 → no-direct-code-guard 豁免放行" \
+    "rc=0 无输出" "ccb=$CW_ND_CCB ccb-base=$RC out=[$(show "$OUT")] err=[$(show "$ERRT")]"
 
 SB=$(newsb ccb-worker-stop progress git)
 printf 'src/app.ts\n' > "$SB/.claude/.needs-review"
@@ -672,7 +674,8 @@ SB=$(newsb cw-keep)
 CCB_BASE_ROLE=worker run_hook mark-review-needed "$SB" '{"tool_input":{"file_path":"src/worker.ts"}}'
 CW_MR_SRC=$(grep -qxF 'src/worker.ts' "$SB/.claude/.needs-review" 2>/dev/null && echo Y || echo N)
 CCB_BASE_ROLE=worker run_hook mark-review-needed "$SB" '{"tool_input":{"file_path":".ccb/ccb.config"}}'
-CW_MR_CCB=$(grep -qF '.ccb/' "$SB/.claude/.needs-review" 2>/dev/null && echo Y || echo N)
+CCB_BASE_ROLE=worker run_hook mark-review-needed "$SB" '{"tool_input":{"file_path":".ccb-base/bridge/doctor.mjs"}}'
+CW_MR_CCB=$(grep -qE '\.ccb(-base)?/' "$SB/.claude/.needs-review" 2>/dev/null && echo Y || echo N)
 CCB_BASE_ROLE=worker run_hook secret-exfil-guard "$SB" '{"tool_input":{"command":"cat .env"}}'
 CW_SE_RC=$RC
 CCB_BASE_ROLE=worker run_hook dangerous-pkill-guard "$SB" '{"tool_input":{"command":"pkill -f node"}}'

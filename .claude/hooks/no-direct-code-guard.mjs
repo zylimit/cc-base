@@ -6,7 +6,7 @@ import { readStdinJson, subagentIdOf, toPosix, say, gateModeOf, runFailOpen } fr
 import { gateLog } from './lib/gatelog.mjs';
 
 // 框架文件放行（.claude/ / CLAUDE.md / Product-Spec / DEV-PLAN / progress / feedback / agents / skills / hooks / *.md）
-const EXEMPT = /(\.claude\/|\.ccb\/|CLAUDE\.md|Product-Spec|DEV-PLAN|progress\.md|CHANGELOG|\/feedback\/|\/agents\/|\/skills\/|\/hooks\/|\.md$|\.json$|\.toml$|\.sh$|\.ps1$)/;
+const EXEMPT = /(\.claude\/|\.ccb(?:-base)?\/|CLAUDE\.md|Product-Spec|DEV-PLAN|progress\.md|CHANGELOG|\/feedback\/|\/agents\/|\/skills\/|\/hooks\/|\.md$|\.json$|\.toml$|\.sh$|\.ps1$)/;
 // 业务源码路径（src/ / app/ / lib/ / components/ 等），相对/绝对两种形态都拦
 const SOURCE = /(^|\/)(src|app|lib|components|pages|api|server|client|utils|models|services)\//;
 
