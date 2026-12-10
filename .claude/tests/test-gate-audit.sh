@@ -25,7 +25,7 @@ OUT=$(cd "$CLAUDE_DIR/.." && bash "$AUDIT" 2>&1) || { echo "test-gate-audit: gat
 SECTION_B=$(printf '%s\n' "$OUT" | awk '/\(b\) 零记录/{f=1;next} /\(c\) 汇总/{f=0} f')
 
 # 真闸 / 信息类都从 hooks/*.mjs 现算（lib/ 是子目录，不被 * 匹配到，不用额外排除）：
-#   注册 = settings.json 的 args[0] 里出现 hooks/<name>.mjs（exec form 之后路径只在 args 里，
+#   注册 = settings.json 的 args 里出现 hooks/<name>.mjs（exec form 之后路径只在 args 里，#167 之后是最后一项，
 #          不再有 command 字符串可 grep；static-check 不注册，天然落选）
 #   真闸 = 源码里出现 gatelog（import hooks/lib/gatelog.mjs 的那批）
 info_only=()

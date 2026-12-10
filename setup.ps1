@@ -9,8 +9,10 @@
 #      string runs hook-form.mjs --to string as the last settings step.
 # Key: write target/.claude/settings.json directly (Claude Code only reads that fixed name, not settings-windows.json).
 #      Hook commands are no longer rewritten: settings.json ships the exec form ("command":"node" plus
-#      "args":["${CLAUDE_PROJECT_DIR}/.claude/hooks/<name>.mjs"]), which spawns node.exe directly with no shell in
-#      between, so the very same file works verbatim on Windows / Mac / Linux.
+#      "args":["-e","/*cc-base-boot*/<bootstrap>","${CLAUDE_PROJECT_DIR}/.claude/hooks/<name>.mjs"], #167), which spawns
+#      node.exe directly with no shell in between, so the very same file works verbatim on Windows / Mac / Linux.
+#      The bootstrap runs the hook the path names and, when the session has moved and that path is gone, looks for the
+#      repository root upward from the current directory; its text lives in hook-form.mjs alone.
 #      The one thing still rewritten here is statusLine: it has no exec form, only a shell command string, and on a
 #      pure PowerShell box that string is run by PowerShell - where the Git Bash spelling "$CLAUDE_PROJECT_DIR"
 #      expands to nothing. Hence the $env: spelling.
@@ -452,8 +454,11 @@ if (-not $DryRun -and (Test-Path $targetHooks)) {
 }
 
 # Identity of one hook entry: only an entry that matches one of the two framework templates verbatim is keyed by the
-# hook name (same rule as classify() in hook-form.mjs) - exec form is command "node" with exactly one arg equal to
-# ${CLAUDE_PROJECT_DIR}/.claude/hooks/<name>.mjs, string form has no args key and command "node .claude/hooks/<name>.mjs".
+# hook name (same rule as classify() in hook-form.mjs) - exec form is command "node" whose last arg equals
+# ${CLAUDE_PROJECT_DIR}/.claude/hooks/<name>.mjs, with nothing before it (the older spelling) or exactly "-e" and a
+# bootstrap string starting with /*cc-base-boot*/ (the current spelling of #167, any version after the marker; an "-e"
+# entry without the marker is a user's own wrapper, keyed by command plus args below and left as it is - review F2),
+# string form has no args key and command "node .claude/hooks/<name>.mjs".
 # The two forms of the same hook then count as one entry, so upgrading a string-form target does not merge in an
 # exec-form duplicate. Anything else is keyed by command plus its args: exec form puts the literal "node" in
 # .command, so keying on .command alone would judge every incoming hook "already present"; a user's own "same script
@@ -463,7 +468,9 @@ function Get-HookName($h) {
   $hasArgs = $h.PSObject.Properties['args'] -ne $null
   if ($hasArgs) {
     $argv = @($h.args)
-    if (([string]$h.command -ceq 'node') -and $argv.Count -eq 1 -and ([string]$argv[0] -cmatch '^\$\{CLAUDE_PROJECT_DIR\}/\.claude/hooks/([A-Za-z0-9_-]+)\.mjs$')) {
+    $marked = ($argv.Count -eq 3) -and ([string]$argv[1]).StartsWith('/*cc-base-boot*/', [System.StringComparison]::Ordinal)
+    $shape = ($argv.Count -eq 1) -or ($argv.Count -eq 3 -and ([string]$argv[0] -ceq '-e') -and ($argv[1] -is [string]) -and $marked)
+    if (([string]$h.command -ceq 'node') -and $shape -and ([string]$argv[-1] -cmatch '^\$\{CLAUDE_PROJECT_DIR\}/\.claude/hooks/([A-Za-z0-9_-]+)\.mjs$')) {
       return $Matches[1]
     }
   } elseif ([string]$h.command -cmatch '^node \.claude/hooks/([A-Za-z0-9_-]+)\.mjs$') {
@@ -533,9 +540,12 @@ function Remove-LegacyHooks($obj) {
 # matcher - where the template does not register it is taken out of its group (a group or event emptied that way
 # goes, one that was empty to begin with stays); the append step then finds it missing and puts it back as a new group
 # at the end of the template's event, with the template's matcher. An entry at a template position takes the template
-# entry's keys other than command / args (keys the template lacks go, equal values and the key order stay); command /
-# args belong to the hook-form.mjs step. Why: tdd-gate's matcher went from Agent to Agent|Task in the template, and an
-# upgrade that only appended missing names left older projects on the old matcher for good (2026-11-06).
+# entry's keys other than command / args (keys the template lacks go, equal values and the key order stay); an exec-form
+# entry also takes the template entry's args (#167: the older spelling, args holding the path alone, or a marked bootstrap
+# other than the template's becomes the template's current one; an "-e" entry without the marker gets no hook name, so it
+# is a user entry and never reaches this step), while a string-form command belongs to the hook-form.mjs step.
+# Why: tdd-gate's matcher went from Agent to Agent|Task in the template, and an upgrade that only appended missing names
+# left older projects on the old matcher for good (2026-11-06).
 
 # The property named exactly $name: PowerShell member lookup ignores case, JSON keys do not.
 function Find-Prop($o, [string]$name) {
@@ -610,6 +620,14 @@ function Sync-HookFields($h, $t) {
       $h | Add-Member -NotePropertyName $tp.Name -NotePropertyValue $tp.Value
       $changed = $true
     }
+  }
+  # Both exec form: args follow the template (#167). A string-form entry keeps its command - forms are hook-form.mjs's.
+  # Only entries Get-HookName recognized get here (the older spelling or a /*cc-base-boot*/ bootstrap), never a user's own -e wrapper.
+  $ha = Find-Prop $h 'args'
+  $ta = Find-Prop $t 'args'
+  if ($null -ne $ha -and $null -ne $ta -and ((Get-JsonCanon $ha.Value) -cne (Get-JsonCanon $ta.Value))) {
+    $h.($ha.Name) = $ta.Value
+    $changed = $true
   }
   return $changed
 }

@@ -36,6 +36,8 @@
             "type": "command",
             "command": "node",
             "args": [
+              "-e",
+              "/*cc-base-boot*/{const f=require('fs'),p=require('path'),M=require('module'),b=M.builtinModules,a=process.argv[1],k='/.claude/hooks/',i=a.lastIndexOf(k),n=a.slice(i+k.length),v=a.slice(0,i);let r=v,h=f.existsSync(a)?a:'';if(!h){let c='',w='';try{c=process.cwd()}catch(e){w=String(e&&e.code||e)}if(c)for(let d=c;;d=p.dirname(d)){const t=p.join(d,'.claude','hooks',n);if(f.existsSync(t)&&f.existsSync(p.join(d,'.git'))&&!t.split(p.sep).includes('node_modules')&&(!process.getuid||f.statSync(t).uid===process.getuid()&&(s=>s.isDirectory()&&s.uid===process.getuid())(f.lstatSync(p.dirname(t))))){r=d;h=t;break}if(p.dirname(d)===d)break}if(!h){console.error('钩子 '+n.slice(0,-4)+' 没跑：CLAUDE_PROJECT_DIR 指的 '+v+' 里没有 .claude/hooks/'+n+'，'+(c?'当前目录 '+c+' 往上各级也没有能认的项目根（要同时有这道钩子与 .git、路径里没有 node_modules、Mac/Linux 上钩子文件与 .claude/hooks 目录都归当前用户且目录不是软链）':'当前目录取不到（'+w+'），没法往上找')+'。');process.exitCode=1}}if(h){h=p.resolve(h);const u=typeof M.runMain==='function'?'':require('url').pathToFileURL(h).href;process.env.CLAUDE_PROJECT_DIR=r;process.argv.length=1;process.argv.push(h);process.execArgv.length=0;delete process._eval;queueMicrotask(()=>{for(const g of ['require','module','exports','__filename','__dirname'])delete globalThis[g];for(const m of b){const d=Object.getOwnPropertyDescriptor(globalThis,m);if(d&&d.set&&d.set.name==='setReal')delete globalThis[m]}u?import(u):M.runMain(h)})}}",
               "${CLAUDE_PROJECT_DIR}/.claude/hooks/detect-feedback-signal.mjs"
             ],
             "timeout": 5
@@ -51,6 +53,8 @@
             "type": "command",
             "command": "node",
             "args": [
+              "-e",
+              "/*cc-base-boot*/{const f=require('fs'),p=require('path'),M=require('module'),b=M.builtinModules,a=process.argv[1],k='/.claude/hooks/',i=a.lastIndexOf(k),n=a.slice(i+k.length),v=a.slice(0,i);let r=v,h=f.existsSync(a)?a:'';if(!h){let c='',w='';try{c=process.cwd()}catch(e){w=String(e&&e.code||e)}if(c)for(let d=c;;d=p.dirname(d)){const t=p.join(d,'.claude','hooks',n);if(f.existsSync(t)&&f.existsSync(p.join(d,'.git'))&&!t.split(p.sep).includes('node_modules')&&(!process.getuid||f.statSync(t).uid===process.getuid()&&(s=>s.isDirectory()&&s.uid===process.getuid())(f.lstatSync(p.dirname(t))))){r=d;h=t;break}if(p.dirname(d)===d)break}if(!h){console.error('钩子 '+n.slice(0,-4)+' 没跑：CLAUDE_PROJECT_DIR 指的 '+v+' 里没有 .claude/hooks/'+n+'，'+(c?'当前目录 '+c+' 往上各级也没有能认的项目根（要同时有这道钩子与 .git、路径里没有 node_modules、Mac/Linux 上钩子文件与 .claude/hooks 目录都归当前用户且目录不是软链）':'当前目录取不到（'+w+'），没法往上找')+'。');process.exitCode=1}}if(h){h=p.resolve(h);const u=typeof M.runMain==='function'?'':require('url').pathToFileURL(h).href;process.env.CLAUDE_PROJECT_DIR=r;process.argv.length=1;process.argv.push(h);process.execArgv.length=0;delete process._eval;queueMicrotask(()=>{for(const g of ['require','module','exports','__filename','__dirname'])delete globalThis[g];for(const m of b){const d=Object.getOwnPropertyDescriptor(globalThis,m);if(d&&d.set&&d.set.name==='setReal')delete globalThis[m]}u?import(u):M.runMain(h)})}}",
               "${CLAUDE_PROJECT_DIR}/.claude/hooks/release-gate.mjs"
             ],
             "timeout": 10
@@ -65,6 +69,8 @@
             "type": "command",
             "command": "node",
             "args": [
+              "-e",
+              "/*cc-base-boot*/{const f=require('fs'),p=require('path'),M=require('module'),b=M.builtinModules,a=process.argv[1],k='/.claude/hooks/',i=a.lastIndexOf(k),n=a.slice(i+k.length),v=a.slice(0,i);let r=v,h=f.existsSync(a)?a:'';if(!h){let c='',w='';try{c=process.cwd()}catch(e){w=String(e&&e.code||e)}if(c)for(let d=c;;d=p.dirname(d)){const t=p.join(d,'.claude','hooks',n);if(f.existsSync(t)&&f.existsSync(p.join(d,'.git'))&&!t.split(p.sep).includes('node_modules')&&(!process.getuid||f.statSync(t).uid===process.getuid()&&(s=>s.isDirectory()&&s.uid===process.getuid())(f.lstatSync(p.dirname(t))))){r=d;h=t;break}if(p.dirname(d)===d)break}if(!h){console.error('钩子 '+n.slice(0,-4)+' 没跑：CLAUDE_PROJECT_DIR 指的 '+v+' 里没有 .claude/hooks/'+n+'，'+(c?'当前目录 '+c+' 往上各级也没有能认的项目根（要同时有这道钩子与 .git、路径里没有 node_modules、Mac/Linux 上钩子文件与 .claude/hooks 目录都归当前用户且目录不是软链）':'当前目录取不到（'+w+'），没法往上找')+'。');process.exitCode=1}}if(h){h=p.resolve(h);const u=typeof M.runMain==='function'?'':require('url').pathToFileURL(h).href;process.env.CLAUDE_PROJECT_DIR=r;process.argv.length=1;process.argv.push(h);process.execArgv.length=0;delete process._eval;queueMicrotask(()=>{for(const g of ['require','module','exports','__filename','__dirname'])delete globalThis[g];for(const m of b){const d=Object.getOwnPropertyDescriptor(globalThis,m);if(d&&d.set&&d.set.name==='setReal')delete globalThis[m]}u?import(u):M.runMain(h)})}}",
               "${CLAUDE_PROJECT_DIR}/.claude/hooks/check-evolution.mjs"
             ],
             "timeout": 10
@@ -73,6 +79,8 @@
             "type": "command",
             "command": "node",
             "args": [
+              "-e",
+              "/*cc-base-boot*/{const f=require('fs'),p=require('path'),M=require('module'),b=M.builtinModules,a=process.argv[1],k='/.claude/hooks/',i=a.lastIndexOf(k),n=a.slice(i+k.length),v=a.slice(0,i);let r=v,h=f.existsSync(a)?a:'';if(!h){let c='',w='';try{c=process.cwd()}catch(e){w=String(e&&e.code||e)}if(c)for(let d=c;;d=p.dirname(d)){const t=p.join(d,'.claude','hooks',n);if(f.existsSync(t)&&f.existsSync(p.join(d,'.git'))&&!t.split(p.sep).includes('node_modules')&&(!process.getuid||f.statSync(t).uid===process.getuid()&&(s=>s.isDirectory()&&s.uid===process.getuid())(f.lstatSync(p.dirname(t))))){r=d;h=t;break}if(p.dirname(d)===d)break}if(!h){console.error('钩子 '+n.slice(0,-4)+' 没跑：CLAUDE_PROJECT_DIR 指的 '+v+' 里没有 .claude/hooks/'+n+'，'+(c?'当前目录 '+c+' 往上各级也没有能认的项目根（要同时有这道钩子与 .git、路径里没有 node_modules、Mac/Linux 上钩子文件与 .claude/hooks 目录都归当前用户且目录不是软链）':'当前目录取不到（'+w+'），没法往上找')+'。');process.exitCode=1}}if(h){h=p.resolve(h);const u=typeof M.runMain==='function'?'':require('url').pathToFileURL(h).href;process.env.CLAUDE_PROJECT_DIR=r;process.argv.length=1;process.argv.push(h);process.execArgv.length=0;delete process._eval;queueMicrotask(()=>{for(const g of ['require','module','exports','__filename','__dirname'])delete globalThis[g];for(const m of b){const d=Object.getOwnPropertyDescriptor(globalThis,m);if(d&&d.set&&d.set.name==='setReal')delete globalThis[m]}u?import(u):M.runMain(h)})}}",
               "${CLAUDE_PROJECT_DIR}/.claude/hooks/session-rules-banner.mjs"
             ],
             "timeout": 5
@@ -81,6 +89,8 @@
             "type": "command",
             "command": "node",
             "args": [
+              "-e",
+              "/*cc-base-boot*/{const f=require('fs'),p=require('path'),M=require('module'),b=M.builtinModules,a=process.argv[1],k='/.claude/hooks/',i=a.lastIndexOf(k),n=a.slice(i+k.length),v=a.slice(0,i);let r=v,h=f.existsSync(a)?a:'';if(!h){let c='',w='';try{c=process.cwd()}catch(e){w=String(e&&e.code||e)}if(c)for(let d=c;;d=p.dirname(d)){const t=p.join(d,'.claude','hooks',n);if(f.existsSync(t)&&f.existsSync(p.join(d,'.git'))&&!t.split(p.sep).includes('node_modules')&&(!process.getuid||f.statSync(t).uid===process.getuid()&&(s=>s.isDirectory()&&s.uid===process.getuid())(f.lstatSync(p.dirname(t))))){r=d;h=t;break}if(p.dirname(d)===d)break}if(!h){console.error('钩子 '+n.slice(0,-4)+' 没跑：CLAUDE_PROJECT_DIR 指的 '+v+' 里没有 .claude/hooks/'+n+'，'+(c?'当前目录 '+c+' 往上各级也没有能认的项目根（要同时有这道钩子与 .git、路径里没有 node_modules、Mac/Linux 上钩子文件与 .claude/hooks 目录都归当前用户且目录不是软链）':'当前目录取不到（'+w+'），没法往上找')+'。');process.exitCode=1}}if(h){h=p.resolve(h);const u=typeof M.runMain==='function'?'':require('url').pathToFileURL(h).href;process.env.CLAUDE_PROJECT_DIR=r;process.argv.length=1;process.argv.push(h);process.execArgv.length=0;delete process._eval;queueMicrotask(()=>{for(const g of ['require','module','exports','__filename','__dirname'])delete globalThis[g];for(const m of b){const d=Object.getOwnPropertyDescriptor(globalThis,m);if(d&&d.set&&d.set.name==='setReal')delete globalThis[m]}u?import(u):M.runMain(h)})}}",
               "${CLAUDE_PROJECT_DIR}/.claude/hooks/recap-on-dirty.mjs"
             ],
             "timeout": 5
@@ -96,6 +106,8 @@
             "type": "command",
             "command": "node",
             "args": [
+              "-e",
+              "/*cc-base-boot*/{const f=require('fs'),p=require('path'),M=require('module'),b=M.builtinModules,a=process.argv[1],k='/.claude/hooks/',i=a.lastIndexOf(k),n=a.slice(i+k.length),v=a.slice(0,i);let r=v,h=f.existsSync(a)?a:'';if(!h){let c='',w='';try{c=process.cwd()}catch(e){w=String(e&&e.code||e)}if(c)for(let d=c;;d=p.dirname(d)){const t=p.join(d,'.claude','hooks',n);if(f.existsSync(t)&&f.existsSync(p.join(d,'.git'))&&!t.split(p.sep).includes('node_modules')&&(!process.getuid||f.statSync(t).uid===process.getuid()&&(s=>s.isDirectory()&&s.uid===process.getuid())(f.lstatSync(p.dirname(t))))){r=d;h=t;break}if(p.dirname(d)===d)break}if(!h){console.error('钩子 '+n.slice(0,-4)+' 没跑：CLAUDE_PROJECT_DIR 指的 '+v+' 里没有 .claude/hooks/'+n+'，'+(c?'当前目录 '+c+' 往上各级也没有能认的项目根（要同时有这道钩子与 .git、路径里没有 node_modules、Mac/Linux 上钩子文件与 .claude/hooks 目录都归当前用户且目录不是软链）':'当前目录取不到（'+w+'），没法往上找')+'。');process.exitCode=1}}if(h){h=p.resolve(h);const u=typeof M.runMain==='function'?'':require('url').pathToFileURL(h).href;process.env.CLAUDE_PROJECT_DIR=r;process.argv.length=1;process.argv.push(h);process.execArgv.length=0;delete process._eval;queueMicrotask(()=>{for(const g of ['require','module','exports','__filename','__dirname'])delete globalThis[g];for(const m of b){const d=Object.getOwnPropertyDescriptor(globalThis,m);if(d&&d.set&&d.set.name==='setReal')delete globalThis[m]}u?import(u):M.runMain(h)})}}",
               "${CLAUDE_PROJECT_DIR}/.claude/hooks/pre-commit-check.mjs"
             ],
             "timeout": 30
@@ -104,6 +116,8 @@
             "type": "command",
             "command": "node",
             "args": [
+              "-e",
+              "/*cc-base-boot*/{const f=require('fs'),p=require('path'),M=require('module'),b=M.builtinModules,a=process.argv[1],k='/.claude/hooks/',i=a.lastIndexOf(k),n=a.slice(i+k.length),v=a.slice(0,i);let r=v,h=f.existsSync(a)?a:'';if(!h){let c='',w='';try{c=process.cwd()}catch(e){w=String(e&&e.code||e)}if(c)for(let d=c;;d=p.dirname(d)){const t=p.join(d,'.claude','hooks',n);if(f.existsSync(t)&&f.existsSync(p.join(d,'.git'))&&!t.split(p.sep).includes('node_modules')&&(!process.getuid||f.statSync(t).uid===process.getuid()&&(s=>s.isDirectory()&&s.uid===process.getuid())(f.lstatSync(p.dirname(t))))){r=d;h=t;break}if(p.dirname(d)===d)break}if(!h){console.error('钩子 '+n.slice(0,-4)+' 没跑：CLAUDE_PROJECT_DIR 指的 '+v+' 里没有 .claude/hooks/'+n+'，'+(c?'当前目录 '+c+' 往上各级也没有能认的项目根（要同时有这道钩子与 .git、路径里没有 node_modules、Mac/Linux 上钩子文件与 .claude/hooks 目录都归当前用户且目录不是软链）':'当前目录取不到（'+w+'），没法往上找')+'。');process.exitCode=1}}if(h){h=p.resolve(h);const u=typeof M.runMain==='function'?'':require('url').pathToFileURL(h).href;process.env.CLAUDE_PROJECT_DIR=r;process.argv.length=1;process.argv.push(h);process.execArgv.length=0;delete process._eval;queueMicrotask(()=>{for(const g of ['require','module','exports','__filename','__dirname'])delete globalThis[g];for(const m of b){const d=Object.getOwnPropertyDescriptor(globalThis,m);if(d&&d.set&&d.set.name==='setReal')delete globalThis[m]}u?import(u):M.runMain(h)})}}",
               "${CLAUDE_PROJECT_DIR}/.claude/hooks/kill-dev-ports.mjs"
             ],
             "timeout": 10
@@ -112,6 +126,8 @@
             "type": "command",
             "command": "node",
             "args": [
+              "-e",
+              "/*cc-base-boot*/{const f=require('fs'),p=require('path'),M=require('module'),b=M.builtinModules,a=process.argv[1],k='/.claude/hooks/',i=a.lastIndexOf(k),n=a.slice(i+k.length),v=a.slice(0,i);let r=v,h=f.existsSync(a)?a:'';if(!h){let c='',w='';try{c=process.cwd()}catch(e){w=String(e&&e.code||e)}if(c)for(let d=c;;d=p.dirname(d)){const t=p.join(d,'.claude','hooks',n);if(f.existsSync(t)&&f.existsSync(p.join(d,'.git'))&&!t.split(p.sep).includes('node_modules')&&(!process.getuid||f.statSync(t).uid===process.getuid()&&(s=>s.isDirectory()&&s.uid===process.getuid())(f.lstatSync(p.dirname(t))))){r=d;h=t;break}if(p.dirname(d)===d)break}if(!h){console.error('钩子 '+n.slice(0,-4)+' 没跑：CLAUDE_PROJECT_DIR 指的 '+v+' 里没有 .claude/hooks/'+n+'，'+(c?'当前目录 '+c+' 往上各级也没有能认的项目根（要同时有这道钩子与 .git、路径里没有 node_modules、Mac/Linux 上钩子文件与 .claude/hooks 目录都归当前用户且目录不是软链）':'当前目录取不到（'+w+'），没法往上找')+'。');process.exitCode=1}}if(h){h=p.resolve(h);const u=typeof M.runMain==='function'?'':require('url').pathToFileURL(h).href;process.env.CLAUDE_PROJECT_DIR=r;process.argv.length=1;process.argv.push(h);process.execArgv.length=0;delete process._eval;queueMicrotask(()=>{for(const g of ['require','module','exports','__filename','__dirname'])delete globalThis[g];for(const m of b){const d=Object.getOwnPropertyDescriptor(globalThis,m);if(d&&d.set&&d.set.name==='setReal')delete globalThis[m]}u?import(u):M.runMain(h)})}}",
               "${CLAUDE_PROJECT_DIR}/.claude/hooks/dangerous-pkill-guard.mjs"
             ],
             "timeout": 5
@@ -120,6 +136,8 @@
             "type": "command",
             "command": "node",
             "args": [
+              "-e",
+              "/*cc-base-boot*/{const f=require('fs'),p=require('path'),M=require('module'),b=M.builtinModules,a=process.argv[1],k='/.claude/hooks/',i=a.lastIndexOf(k),n=a.slice(i+k.length),v=a.slice(0,i);let r=v,h=f.existsSync(a)?a:'';if(!h){let c='',w='';try{c=process.cwd()}catch(e){w=String(e&&e.code||e)}if(c)for(let d=c;;d=p.dirname(d)){const t=p.join(d,'.claude','hooks',n);if(f.existsSync(t)&&f.existsSync(p.join(d,'.git'))&&!t.split(p.sep).includes('node_modules')&&(!process.getuid||f.statSync(t).uid===process.getuid()&&(s=>s.isDirectory()&&s.uid===process.getuid())(f.lstatSync(p.dirname(t))))){r=d;h=t;break}if(p.dirname(d)===d)break}if(!h){console.error('钩子 '+n.slice(0,-4)+' 没跑：CLAUDE_PROJECT_DIR 指的 '+v+' 里没有 .claude/hooks/'+n+'，'+(c?'当前目录 '+c+' 往上各级也没有能认的项目根（要同时有这道钩子与 .git、路径里没有 node_modules、Mac/Linux 上钩子文件与 .claude/hooks 目录都归当前用户且目录不是软链）':'当前目录取不到（'+w+'），没法往上找')+'。');process.exitCode=1}}if(h){h=p.resolve(h);const u=typeof M.runMain==='function'?'':require('url').pathToFileURL(h).href;process.env.CLAUDE_PROJECT_DIR=r;process.argv.length=1;process.argv.push(h);process.execArgv.length=0;delete process._eval;queueMicrotask(()=>{for(const g of ['require','module','exports','__filename','__dirname'])delete globalThis[g];for(const m of b){const d=Object.getOwnPropertyDescriptor(globalThis,m);if(d&&d.set&&d.set.name==='setReal')delete globalThis[m]}u?import(u):M.runMain(h)})}}",
               "${CLAUDE_PROJECT_DIR}/.claude/hooks/secret-exfil-guard.mjs"
             ],
             "timeout": 5
@@ -133,6 +151,8 @@
             "type": "command",
             "command": "node",
             "args": [
+              "-e",
+              "/*cc-base-boot*/{const f=require('fs'),p=require('path'),M=require('module'),b=M.builtinModules,a=process.argv[1],k='/.claude/hooks/',i=a.lastIndexOf(k),n=a.slice(i+k.length),v=a.slice(0,i);let r=v,h=f.existsSync(a)?a:'';if(!h){let c='',w='';try{c=process.cwd()}catch(e){w=String(e&&e.code||e)}if(c)for(let d=c;;d=p.dirname(d)){const t=p.join(d,'.claude','hooks',n);if(f.existsSync(t)&&f.existsSync(p.join(d,'.git'))&&!t.split(p.sep).includes('node_modules')&&(!process.getuid||f.statSync(t).uid===process.getuid()&&(s=>s.isDirectory()&&s.uid===process.getuid())(f.lstatSync(p.dirname(t))))){r=d;h=t;break}if(p.dirname(d)===d)break}if(!h){console.error('钩子 '+n.slice(0,-4)+' 没跑：CLAUDE_PROJECT_DIR 指的 '+v+' 里没有 .claude/hooks/'+n+'，'+(c?'当前目录 '+c+' 往上各级也没有能认的项目根（要同时有这道钩子与 .git、路径里没有 node_modules、Mac/Linux 上钩子文件与 .claude/hooks 目录都归当前用户且目录不是软链）':'当前目录取不到（'+w+'），没法往上找')+'。');process.exitCode=1}}if(h){h=p.resolve(h);const u=typeof M.runMain==='function'?'':require('url').pathToFileURL(h).href;process.env.CLAUDE_PROJECT_DIR=r;process.argv.length=1;process.argv.push(h);process.execArgv.length=0;delete process._eval;queueMicrotask(()=>{for(const g of ['require','module','exports','__filename','__dirname'])delete globalThis[g];for(const m of b){const d=Object.getOwnPropertyDescriptor(globalThis,m);if(d&&d.set&&d.set.name==='setReal')delete globalThis[m]}u?import(u):M.runMain(h)})}}",
               "${CLAUDE_PROJECT_DIR}/.claude/hooks/no-direct-code-guard.mjs"
             ],
             "timeout": 5
@@ -146,6 +166,8 @@
             "type": "command",
             "command": "node",
             "args": [
+              "-e",
+              "/*cc-base-boot*/{const f=require('fs'),p=require('path'),M=require('module'),b=M.builtinModules,a=process.argv[1],k='/.claude/hooks/',i=a.lastIndexOf(k),n=a.slice(i+k.length),v=a.slice(0,i);let r=v,h=f.existsSync(a)?a:'';if(!h){let c='',w='';try{c=process.cwd()}catch(e){w=String(e&&e.code||e)}if(c)for(let d=c;;d=p.dirname(d)){const t=p.join(d,'.claude','hooks',n);if(f.existsSync(t)&&f.existsSync(p.join(d,'.git'))&&!t.split(p.sep).includes('node_modules')&&(!process.getuid||f.statSync(t).uid===process.getuid()&&(s=>s.isDirectory()&&s.uid===process.getuid())(f.lstatSync(p.dirname(t))))){r=d;h=t;break}if(p.dirname(d)===d)break}if(!h){console.error('钩子 '+n.slice(0,-4)+' 没跑：CLAUDE_PROJECT_DIR 指的 '+v+' 里没有 .claude/hooks/'+n+'，'+(c?'当前目录 '+c+' 往上各级也没有能认的项目根（要同时有这道钩子与 .git、路径里没有 node_modules、Mac/Linux 上钩子文件与 .claude/hooks 目录都归当前用户且目录不是软链）':'当前目录取不到（'+w+'），没法往上找')+'。');process.exitCode=1}}if(h){h=p.resolve(h);const u=typeof M.runMain==='function'?'':require('url').pathToFileURL(h).href;process.env.CLAUDE_PROJECT_DIR=r;process.argv.length=1;process.argv.push(h);process.execArgv.length=0;delete process._eval;queueMicrotask(()=>{for(const g of ['require','module','exports','__filename','__dirname'])delete globalThis[g];for(const m of b){const d=Object.getOwnPropertyDescriptor(globalThis,m);if(d&&d.set&&d.set.name==='setReal')delete globalThis[m]}u?import(u):M.runMain(h)})}}",
               "${CLAUDE_PROJECT_DIR}/.claude/hooks/tdd-gate.mjs"
             ],
             "timeout": 5
@@ -161,6 +183,8 @@
             "type": "command",
             "command": "node",
             "args": [
+              "-e",
+              "/*cc-base-boot*/{const f=require('fs'),p=require('path'),M=require('module'),b=M.builtinModules,a=process.argv[1],k='/.claude/hooks/',i=a.lastIndexOf(k),n=a.slice(i+k.length),v=a.slice(0,i);let r=v,h=f.existsSync(a)?a:'';if(!h){let c='',w='';try{c=process.cwd()}catch(e){w=String(e&&e.code||e)}if(c)for(let d=c;;d=p.dirname(d)){const t=p.join(d,'.claude','hooks',n);if(f.existsSync(t)&&f.existsSync(p.join(d,'.git'))&&!t.split(p.sep).includes('node_modules')&&(!process.getuid||f.statSync(t).uid===process.getuid()&&(s=>s.isDirectory()&&s.uid===process.getuid())(f.lstatSync(p.dirname(t))))){r=d;h=t;break}if(p.dirname(d)===d)break}if(!h){console.error('钩子 '+n.slice(0,-4)+' 没跑：CLAUDE_PROJECT_DIR 指的 '+v+' 里没有 .claude/hooks/'+n+'，'+(c?'当前目录 '+c+' 往上各级也没有能认的项目根（要同时有这道钩子与 .git、路径里没有 node_modules、Mac/Linux 上钩子文件与 .claude/hooks 目录都归当前用户且目录不是软链）':'当前目录取不到（'+w+'），没法往上找')+'。');process.exitCode=1}}if(h){h=p.resolve(h);const u=typeof M.runMain==='function'?'':require('url').pathToFileURL(h).href;process.env.CLAUDE_PROJECT_DIR=r;process.argv.length=1;process.argv.push(h);process.execArgv.length=0;delete process._eval;queueMicrotask(()=>{for(const g of ['require','module','exports','__filename','__dirname'])delete globalThis[g];for(const m of b){const d=Object.getOwnPropertyDescriptor(globalThis,m);if(d&&d.set&&d.set.name==='setReal')delete globalThis[m]}u?import(u):M.runMain(h)})}}",
               "${CLAUDE_PROJECT_DIR}/.claude/hooks/auto-push.mjs"
             ],
             "timeout": 15
@@ -174,6 +198,8 @@
             "type": "command",
             "command": "node",
             "args": [
+              "-e",
+              "/*cc-base-boot*/{const f=require('fs'),p=require('path'),M=require('module'),b=M.builtinModules,a=process.argv[1],k='/.claude/hooks/',i=a.lastIndexOf(k),n=a.slice(i+k.length),v=a.slice(0,i);let r=v,h=f.existsSync(a)?a:'';if(!h){let c='',w='';try{c=process.cwd()}catch(e){w=String(e&&e.code||e)}if(c)for(let d=c;;d=p.dirname(d)){const t=p.join(d,'.claude','hooks',n);if(f.existsSync(t)&&f.existsSync(p.join(d,'.git'))&&!t.split(p.sep).includes('node_modules')&&(!process.getuid||f.statSync(t).uid===process.getuid()&&(s=>s.isDirectory()&&s.uid===process.getuid())(f.lstatSync(p.dirname(t))))){r=d;h=t;break}if(p.dirname(d)===d)break}if(!h){console.error('钩子 '+n.slice(0,-4)+' 没跑：CLAUDE_PROJECT_DIR 指的 '+v+' 里没有 .claude/hooks/'+n+'，'+(c?'当前目录 '+c+' 往上各级也没有能认的项目根（要同时有这道钩子与 .git、路径里没有 node_modules、Mac/Linux 上钩子文件与 .claude/hooks 目录都归当前用户且目录不是软链）':'当前目录取不到（'+w+'），没法往上找')+'。');process.exitCode=1}}if(h){h=p.resolve(h);const u=typeof M.runMain==='function'?'':require('url').pathToFileURL(h).href;process.env.CLAUDE_PROJECT_DIR=r;process.argv.length=1;process.argv.push(h);process.execArgv.length=0;delete process._eval;queueMicrotask(()=>{for(const g of ['require','module','exports','__filename','__dirname'])delete globalThis[g];for(const m of b){const d=Object.getOwnPropertyDescriptor(globalThis,m);if(d&&d.set&&d.set.name==='setReal')delete globalThis[m]}u?import(u):M.runMain(h)})}}",
               "${CLAUDE_PROJECT_DIR}/.claude/hooks/mark-review-needed.mjs"
             ],
             "timeout": 3
@@ -182,6 +208,8 @@
             "type": "command",
             "command": "node",
             "args": [
+              "-e",
+              "/*cc-base-boot*/{const f=require('fs'),p=require('path'),M=require('module'),b=M.builtinModules,a=process.argv[1],k='/.claude/hooks/',i=a.lastIndexOf(k),n=a.slice(i+k.length),v=a.slice(0,i);let r=v,h=f.existsSync(a)?a:'';if(!h){let c='',w='';try{c=process.cwd()}catch(e){w=String(e&&e.code||e)}if(c)for(let d=c;;d=p.dirname(d)){const t=p.join(d,'.claude','hooks',n);if(f.existsSync(t)&&f.existsSync(p.join(d,'.git'))&&!t.split(p.sep).includes('node_modules')&&(!process.getuid||f.statSync(t).uid===process.getuid()&&(s=>s.isDirectory()&&s.uid===process.getuid())(f.lstatSync(p.dirname(t))))){r=d;h=t;break}if(p.dirname(d)===d)break}if(!h){console.error('钩子 '+n.slice(0,-4)+' 没跑：CLAUDE_PROJECT_DIR 指的 '+v+' 里没有 .claude/hooks/'+n+'，'+(c?'当前目录 '+c+' 往上各级也没有能认的项目根（要同时有这道钩子与 .git、路径里没有 node_modules、Mac/Linux 上钩子文件与 .claude/hooks 目录都归当前用户且目录不是软链）':'当前目录取不到（'+w+'），没法往上找')+'。');process.exitCode=1}}if(h){h=p.resolve(h);const u=typeof M.runMain==='function'?'':require('url').pathToFileURL(h).href;process.env.CLAUDE_PROJECT_DIR=r;process.argv.length=1;process.argv.push(h);process.execArgv.length=0;delete process._eval;queueMicrotask(()=>{for(const g of ['require','module','exports','__filename','__dirname'])delete globalThis[g];for(const m of b){const d=Object.getOwnPropertyDescriptor(globalThis,m);if(d&&d.set&&d.set.name==='setReal')delete globalThis[m]}u?import(u):M.runMain(h)})}}",
               "${CLAUDE_PROJECT_DIR}/.claude/hooks/harness-async-verify.mjs"
             ],
             "asyncRewake": true,
@@ -196,6 +224,8 @@
             "type": "command",
             "command": "node",
             "args": [
+              "-e",
+              "/*cc-base-boot*/{const f=require('fs'),p=require('path'),M=require('module'),b=M.builtinModules,a=process.argv[1],k='/.claude/hooks/',i=a.lastIndexOf(k),n=a.slice(i+k.length),v=a.slice(0,i);let r=v,h=f.existsSync(a)?a:'';if(!h){let c='',w='';try{c=process.cwd()}catch(e){w=String(e&&e.code||e)}if(c)for(let d=c;;d=p.dirname(d)){const t=p.join(d,'.claude','hooks',n);if(f.existsSync(t)&&f.existsSync(p.join(d,'.git'))&&!t.split(p.sep).includes('node_modules')&&(!process.getuid||f.statSync(t).uid===process.getuid()&&(s=>s.isDirectory()&&s.uid===process.getuid())(f.lstatSync(p.dirname(t))))){r=d;h=t;break}if(p.dirname(d)===d)break}if(!h){console.error('钩子 '+n.slice(0,-4)+' 没跑：CLAUDE_PROJECT_DIR 指的 '+v+' 里没有 .claude/hooks/'+n+'，'+(c?'当前目录 '+c+' 往上各级也没有能认的项目根（要同时有这道钩子与 .git、路径里没有 node_modules、Mac/Linux 上钩子文件与 .claude/hooks 目录都归当前用户且目录不是软链）':'当前目录取不到（'+w+'），没法往上找')+'。');process.exitCode=1}}if(h){h=p.resolve(h);const u=typeof M.runMain==='function'?'':require('url').pathToFileURL(h).href;process.env.CLAUDE_PROJECT_DIR=r;process.argv.length=1;process.argv.push(h);process.execArgv.length=0;delete process._eval;queueMicrotask(()=>{for(const g of ['require','module','exports','__filename','__dirname'])delete globalThis[g];for(const m of b){const d=Object.getOwnPropertyDescriptor(globalThis,m);if(d&&d.set&&d.set.name==='setReal')delete globalThis[m]}u?import(u):M.runMain(h)})}}",
               "${CLAUDE_PROJECT_DIR}/.claude/hooks/record-authorship.mjs"
             ],
             "timeout": 10
@@ -210,6 +240,8 @@
             "type": "command",
             "command": "node",
             "args": [
+              "-e",
+              "/*cc-base-boot*/{const f=require('fs'),p=require('path'),M=require('module'),b=M.builtinModules,a=process.argv[1],k='/.claude/hooks/',i=a.lastIndexOf(k),n=a.slice(i+k.length),v=a.slice(0,i);let r=v,h=f.existsSync(a)?a:'';if(!h){let c='',w='';try{c=process.cwd()}catch(e){w=String(e&&e.code||e)}if(c)for(let d=c;;d=p.dirname(d)){const t=p.join(d,'.claude','hooks',n);if(f.existsSync(t)&&f.existsSync(p.join(d,'.git'))&&!t.split(p.sep).includes('node_modules')&&(!process.getuid||f.statSync(t).uid===process.getuid()&&(s=>s.isDirectory()&&s.uid===process.getuid())(f.lstatSync(p.dirname(t))))){r=d;h=t;break}if(p.dirname(d)===d)break}if(!h){console.error('钩子 '+n.slice(0,-4)+' 没跑：CLAUDE_PROJECT_DIR 指的 '+v+' 里没有 .claude/hooks/'+n+'，'+(c?'当前目录 '+c+' 往上各级也没有能认的项目根（要同时有这道钩子与 .git、路径里没有 node_modules、Mac/Linux 上钩子文件与 .claude/hooks 目录都归当前用户且目录不是软链）':'当前目录取不到（'+w+'），没法往上找')+'。');process.exitCode=1}}if(h){h=p.resolve(h);const u=typeof M.runMain==='function'?'':require('url').pathToFileURL(h).href;process.env.CLAUDE_PROJECT_DIR=r;process.argv.length=1;process.argv.push(h);process.execArgv.length=0;delete process._eval;queueMicrotask(()=>{for(const g of ['require','module','exports','__filename','__dirname'])delete globalThis[g];for(const m of b){const d=Object.getOwnPropertyDescriptor(globalThis,m);if(d&&d.set&&d.set.name==='setReal')delete globalThis[m]}u?import(u):M.runMain(h)})}}",
               "${CLAUDE_PROJECT_DIR}/.claude/hooks/precompact-gate.mjs"
             ],
             "timeout": 10
@@ -224,6 +256,8 @@
             "type": "command",
             "command": "node",
             "args": [
+              "-e",
+              "/*cc-base-boot*/{const f=require('fs'),p=require('path'),M=require('module'),b=M.builtinModules,a=process.argv[1],k='/.claude/hooks/',i=a.lastIndexOf(k),n=a.slice(i+k.length),v=a.slice(0,i);let r=v,h=f.existsSync(a)?a:'';if(!h){let c='',w='';try{c=process.cwd()}catch(e){w=String(e&&e.code||e)}if(c)for(let d=c;;d=p.dirname(d)){const t=p.join(d,'.claude','hooks',n);if(f.existsSync(t)&&f.existsSync(p.join(d,'.git'))&&!t.split(p.sep).includes('node_modules')&&(!process.getuid||f.statSync(t).uid===process.getuid()&&(s=>s.isDirectory()&&s.uid===process.getuid())(f.lstatSync(p.dirname(t))))){r=d;h=t;break}if(p.dirname(d)===d)break}if(!h){console.error('钩子 '+n.slice(0,-4)+' 没跑：CLAUDE_PROJECT_DIR 指的 '+v+' 里没有 .claude/hooks/'+n+'，'+(c?'当前目录 '+c+' 往上各级也没有能认的项目根（要同时有这道钩子与 .git、路径里没有 node_modules、Mac/Linux 上钩子文件与 .claude/hooks 目录都归当前用户且目录不是软链）':'当前目录取不到（'+w+'），没法往上找')+'。');process.exitCode=1}}if(h){h=p.resolve(h);const u=typeof M.runMain==='function'?'':require('url').pathToFileURL(h).href;process.env.CLAUDE_PROJECT_DIR=r;process.argv.length=1;process.argv.push(h);process.execArgv.length=0;delete process._eval;queueMicrotask(()=>{for(const g of ['require','module','exports','__filename','__dirname'])delete globalThis[g];for(const m of b){const d=Object.getOwnPropertyDescriptor(globalThis,m);if(d&&d.set&&d.set.name==='setReal')delete globalThis[m]}u?import(u):M.runMain(h)})}}",
               "${CLAUDE_PROJECT_DIR}/.claude/hooks/postcompact-reinject.mjs"
             ],
             "timeout": 15
@@ -239,6 +273,8 @@
             "type": "command",
             "command": "node",
             "args": [
+              "-e",
+              "/*cc-base-boot*/{const f=require('fs'),p=require('path'),M=require('module'),b=M.builtinModules,a=process.argv[1],k='/.claude/hooks/',i=a.lastIndexOf(k),n=a.slice(i+k.length),v=a.slice(0,i);let r=v,h=f.existsSync(a)?a:'';if(!h){let c='',w='';try{c=process.cwd()}catch(e){w=String(e&&e.code||e)}if(c)for(let d=c;;d=p.dirname(d)){const t=p.join(d,'.claude','hooks',n);if(f.existsSync(t)&&f.existsSync(p.join(d,'.git'))&&!t.split(p.sep).includes('node_modules')&&(!process.getuid||f.statSync(t).uid===process.getuid()&&(s=>s.isDirectory()&&s.uid===process.getuid())(f.lstatSync(p.dirname(t))))){r=d;h=t;break}if(p.dirname(d)===d)break}if(!h){console.error('钩子 '+n.slice(0,-4)+' 没跑：CLAUDE_PROJECT_DIR 指的 '+v+' 里没有 .claude/hooks/'+n+'，'+(c?'当前目录 '+c+' 往上各级也没有能认的项目根（要同时有这道钩子与 .git、路径里没有 node_modules、Mac/Linux 上钩子文件与 .claude/hooks 目录都归当前用户且目录不是软链）':'当前目录取不到（'+w+'），没法往上找')+'。');process.exitCode=1}}if(h){h=p.resolve(h);const u=typeof M.runMain==='function'?'':require('url').pathToFileURL(h).href;process.env.CLAUDE_PROJECT_DIR=r;process.argv.length=1;process.argv.push(h);process.execArgv.length=0;delete process._eval;queueMicrotask(()=>{for(const g of ['require','module','exports','__filename','__dirname'])delete globalThis[g];for(const m of b){const d=Object.getOwnPropertyDescriptor(globalThis,m);if(d&&d.set&&d.set.name==='setReal')delete globalThis[m]}u?import(u):M.runMain(h)})}}",
               "${CLAUDE_PROJECT_DIR}/.claude/hooks/notify.mjs"
             ],
             "timeout": 5
@@ -253,6 +289,8 @@
             "type": "command",
             "command": "node",
             "args": [
+              "-e",
+              "/*cc-base-boot*/{const f=require('fs'),p=require('path'),M=require('module'),b=M.builtinModules,a=process.argv[1],k='/.claude/hooks/',i=a.lastIndexOf(k),n=a.slice(i+k.length),v=a.slice(0,i);let r=v,h=f.existsSync(a)?a:'';if(!h){let c='',w='';try{c=process.cwd()}catch(e){w=String(e&&e.code||e)}if(c)for(let d=c;;d=p.dirname(d)){const t=p.join(d,'.claude','hooks',n);if(f.existsSync(t)&&f.existsSync(p.join(d,'.git'))&&!t.split(p.sep).includes('node_modules')&&(!process.getuid||f.statSync(t).uid===process.getuid()&&(s=>s.isDirectory()&&s.uid===process.getuid())(f.lstatSync(p.dirname(t))))){r=d;h=t;break}if(p.dirname(d)===d)break}if(!h){console.error('钩子 '+n.slice(0,-4)+' 没跑：CLAUDE_PROJECT_DIR 指的 '+v+' 里没有 .claude/hooks/'+n+'，'+(c?'当前目录 '+c+' 往上各级也没有能认的项目根（要同时有这道钩子与 .git、路径里没有 node_modules、Mac/Linux 上钩子文件与 .claude/hooks 目录都归当前用户且目录不是软链）':'当前目录取不到（'+w+'），没法往上找')+'。');process.exitCode=1}}if(h){h=p.resolve(h);const u=typeof M.runMain==='function'?'':require('url').pathToFileURL(h).href;process.env.CLAUDE_PROJECT_DIR=r;process.argv.length=1;process.argv.push(h);process.execArgv.length=0;delete process._eval;queueMicrotask(()=>{for(const g of ['require','module','exports','__filename','__dirname'])delete globalThis[g];for(const m of b){const d=Object.getOwnPropertyDescriptor(globalThis,m);if(d&&d.set&&d.set.name==='setReal')delete globalThis[m]}u?import(u):M.runMain(h)})}}",
               "${CLAUDE_PROJECT_DIR}/.claude/hooks/stop-gate.mjs"
             ],
             "timeout": 5
@@ -261,6 +299,8 @@
             "type": "command",
             "command": "node",
             "args": [
+              "-e",
+              "/*cc-base-boot*/{const f=require('fs'),p=require('path'),M=require('module'),b=M.builtinModules,a=process.argv[1],k='/.claude/hooks/',i=a.lastIndexOf(k),n=a.slice(i+k.length),v=a.slice(0,i);let r=v,h=f.existsSync(a)?a:'';if(!h){let c='',w='';try{c=process.cwd()}catch(e){w=String(e&&e.code||e)}if(c)for(let d=c;;d=p.dirname(d)){const t=p.join(d,'.claude','hooks',n);if(f.existsSync(t)&&f.existsSync(p.join(d,'.git'))&&!t.split(p.sep).includes('node_modules')&&(!process.getuid||f.statSync(t).uid===process.getuid()&&(s=>s.isDirectory()&&s.uid===process.getuid())(f.lstatSync(p.dirname(t))))){r=d;h=t;break}if(p.dirname(d)===d)break}if(!h){console.error('钩子 '+n.slice(0,-4)+' 没跑：CLAUDE_PROJECT_DIR 指的 '+v+' 里没有 .claude/hooks/'+n+'，'+(c?'当前目录 '+c+' 往上各级也没有能认的项目根（要同时有这道钩子与 .git、路径里没有 node_modules、Mac/Linux 上钩子文件与 .claude/hooks 目录都归当前用户且目录不是软链）':'当前目录取不到（'+w+'），没法往上找')+'。');process.exitCode=1}}if(h){h=p.resolve(h);const u=typeof M.runMain==='function'?'':require('url').pathToFileURL(h).href;process.env.CLAUDE_PROJECT_DIR=r;process.argv.length=1;process.argv.push(h);process.execArgv.length=0;delete process._eval;queueMicrotask(()=>{for(const g of ['require','module','exports','__filename','__dirname'])delete globalThis[g];for(const m of b){const d=Object.getOwnPropertyDescriptor(globalThis,m);if(d&&d.set&&d.set.name==='setReal')delete globalThis[m]}u?import(u):M.runMain(h)})}}",
               "${CLAUDE_PROJECT_DIR}/.claude/hooks/three-file-sync-gate.mjs"
             ],
             "timeout": 5
@@ -276,6 +316,8 @@
             "type": "command",
             "command": "node",
             "args": [
+              "-e",
+              "/*cc-base-boot*/{const f=require('fs'),p=require('path'),M=require('module'),b=M.builtinModules,a=process.argv[1],k='/.claude/hooks/',i=a.lastIndexOf(k),n=a.slice(i+k.length),v=a.slice(0,i);let r=v,h=f.existsSync(a)?a:'';if(!h){let c='',w='';try{c=process.cwd()}catch(e){w=String(e&&e.code||e)}if(c)for(let d=c;;d=p.dirname(d)){const t=p.join(d,'.claude','hooks',n);if(f.existsSync(t)&&f.existsSync(p.join(d,'.git'))&&!t.split(p.sep).includes('node_modules')&&(!process.getuid||f.statSync(t).uid===process.getuid()&&(s=>s.isDirectory()&&s.uid===process.getuid())(f.lstatSync(p.dirname(t))))){r=d;h=t;break}if(p.dirname(d)===d)break}if(!h){console.error('钩子 '+n.slice(0,-4)+' 没跑：CLAUDE_PROJECT_DIR 指的 '+v+' 里没有 .claude/hooks/'+n+'，'+(c?'当前目录 '+c+' 往上各级也没有能认的项目根（要同时有这道钩子与 .git、路径里没有 node_modules、Mac/Linux 上钩子文件与 .claude/hooks 目录都归当前用户且目录不是软链）':'当前目录取不到（'+w+'），没法往上找')+'。');process.exitCode=1}}if(h){h=p.resolve(h);const u=typeof M.runMain==='function'?'':require('url').pathToFileURL(h).href;process.env.CLAUDE_PROJECT_DIR=r;process.argv.length=1;process.argv.push(h);process.execArgv.length=0;delete process._eval;queueMicrotask(()=>{for(const g of ['require','module','exports','__filename','__dirname'])delete globalThis[g];for(const m of b){const d=Object.getOwnPropertyDescriptor(globalThis,m);if(d&&d.set&&d.set.name==='setReal')delete globalThis[m]}u?import(u):M.runMain(h)})}}",
               "${CLAUDE_PROJECT_DIR}/.claude/hooks/subagent-acceptance-reminder.mjs"
             ],
             "timeout": 5

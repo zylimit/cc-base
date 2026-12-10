@@ -109,7 +109,7 @@ bash .claude/scripts/fast-mode.sh on 4                    # 老入口还在，�
 
 ## hook 单运行时（node）
 
-每个 hook 只有一份 `.claude/hooks/<name>.mjs`，settings.json 里用 exec form 注册：`"command": "node"`、`"args": ["${CLAUDE_PROJECT_DIR}/.claude/hooks/<name>.mjs"]`——不经 shell，占位符按纯字符串代入，Mac / Linux / Windows 是逐字相同的一条命令。Windows 只要 `node.exe` 在 PATH 上；不再有 `.sh`/`.ps1` 两份实现，也不再有 Git Bash 与 PowerShell 的取舍。共用逻辑在 `.claude/hooks/lib/`（stdin/输出、gate log、fast-mode、引擎子进程），hook 不 import 引擎——引擎坏了 hook 照样起得来，并按退出码契约判出「引擎跑不成」而不是假绿。
+每个 hook 只有一份 `.claude/hooks/<name>.mjs`，settings.json 里用 exec form 注册：`"command": "node"`、`"args": ["-e", "<引导代码>", "${CLAUDE_PROJECT_DIR}/.claude/hooks/<name>.mjs"]`——不经 shell，占位符按纯字符串代入，Mac / Linux / Windows 是逐字相同的一条命令。引导代码是一段内联的 node 代码，21 条逐字相同、原文只在 `.claude/scripts/hook-form.mjs` 里有一份：变量指的目录里有这道钩子就照旧跑它，行为与直接 `node <钩子>` 逐字节相同；会话从别处切进项目、`${CLAUDE_PROJECT_DIR}` 还指着别处时，从钩子的当前目录往上找到项目再跑，找不到在 stderr 说一句「钩子 <名> 没跑」（#167）。Windows 只要 `node.exe` 在 PATH 上；不再有 `.sh`/`.ps1` 两份实现，也不再有 Git Bash 与 PowerShell 的取舍。共用逻辑在 `.claude/hooks/lib/`（stdin/输出、gate log、fast-mode、引擎子进程），hook 不 import 引擎——引擎坏了 hook 照样起得来，并按退出码契约判出「引擎跑不成」而不是假绿。
 
 仓里剩下的 `.ps1` 只有安装器与脚本（`setup.ps1` / `fix-platform.ps1` / `fast-mode.ps1` / `install-githooks.ps1`）。statusLine 没有 exec form，仍是 shell form（`node "$CLAUDE_PROJECT_DIR/.claude/scripts/statusline.mjs"`，Windows 经 Git Bash 跑）；纯 PowerShell 环境由 `setup.ps1` 只把这一条改写成 `$env:` 形式。
 

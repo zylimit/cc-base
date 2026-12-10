@@ -25,9 +25,11 @@ TPL="$SRC/.claude/settings.json"; H="$TMP/q.cjs"
 cat >"$H" <<'JS'
 const fs = require('fs'), [, , mode, file, code, other] = process.argv;
 const rd = f => JSON.parse(fs.readFileSync(f, 'utf8').replace(/^﻿/, ''));
-// R1 认法：exec 形态 command 为 node、args 恰一个元素；string 形态无 args、command 是整串；认不出的按 command + args 当用户条目
-const nm = h => { const m = 'args' in h
-    ? h.command === 'node' && Array.isArray(h.args) && h.args.length === 1 && /^\$\{CLAUDE_PROJECT_DIR\}\/\.claude\/hooks\/([A-Za-z0-9_-]+)\.mjs$/.exec(String(h.args[0]))
+// R1 认法：exec 形态 command 为 node，args 恰一个元素（旧写法）或 -e、以 /*cc-base-boot*/ 开头的引导代码、路径三项（#167 的当前写法），
+//   路径是最后一项；不带标记的 -e 条目是用户自己写的包装；string 形态无 args、command 是整串；认不出的按 command + args 当用户条目
+const nm = h => { const a = h.args, m = 'args' in h
+    ? h.command === 'node' && Array.isArray(a) && (a.length === 1 || (a.length === 3 && a[0] === '-e' && typeof a[1] === 'string' && a[1].startsWith('/*cc-base-boot*/')))
+      && /^\$\{CLAUDE_PROJECT_DIR\}\/\.claude\/hooks\/([A-Za-z0-9_-]+)\.mjs$/.exec(String(a[a.length - 1]))
     : typeof h.command === 'string' && /^node \.claude\/hooks\/([A-Za-z0-9_-]+)\.mjs$/.exec(h.command);
   return m ? m[1] : null; };
 const id = h => nm(h) || [h.command, ...(h.args || [])].join(' ');
@@ -123,6 +125,26 @@ for A in sh ps1; do
   fx c11 - "const x = at(s,'tdd-gate'); x.g.matcher = 'Agent'; s.hooks.PostToolUse.push({ matcher: 'Task', hooks: [{ ...x.h }] })"
   same "loc(s,'tdd-gate')" "R2($A/c11) 两个错位置的 tdd-gate 收成模板位置恰好一条"
   r5 tdd-gate "R5($A/c11) 同一个名字拿走两次，点名只一次"
+  # c12（#167）：下游还是旧写法（args 只有路径），另有三种用户条目——模板没注册的名字照旧写法、另一个照当前写法自带一段代码、
+  #   框架名字带额外参数。升级后框架条目的 args 与模板逐字相同、一个名字一条；用户组原样；dry-run 报 update；再装一次逐字节不变
+  U2='{"matcher":"Mine","hooks":[{"type":"command","command":"node","args":["${CLAUDE_PROJECT_DIR}/.claude/hooks/my-own.mjs"]},{"type":"command","command":"node","args":["-e","console.log(1)","${CLAUDE_PROJECT_DIR}/.claude/hooks/my-own2.mjs"]},{"type":"command","command":"node","args":["${CLAUDE_PROJECT_DIR}/.claude/hooks/stop-gate.mjs","--x"]}]}'
+  fx c12 update "all(s).forEach(x => { if (Array.isArray(x.h.args) && x.h.args.length === 3) x.h.args = [x.h.args[2]] }); s.hooks.PreToolUse.push($U2)"
+  FW="all(s).filter(x => nm(x.h) && all(o).some(y => nm(y.h) === nm(x.h))).map(x => nm(x.h) + '=' + canon(x.h.args)).sort().join(' ')"
+  E=$(q "$TPL" "$FW" "$TPL"); G=$(q "$S" "$FW" "$TPL")
+  chk "$(t eq "$G" "$E")" "R3($A/c12) 旧写法的框架条目升级后 args 与模板逐字相同（引导代码进来了），一个名字一条" "（与模板相同，$(printf '%s' "$E" | wc -c) 字节）" "$([ "$G" = "$E" ] && echo 相同 || printf '%s' "$G" | cut -c1-300)"
+  E=$(q "$TPL" "canon([$U2])"); G=$(q "$S" "canon(s.hooks.PreToolUse.filter(g => g.matcher === 'Mine'))")
+  chk "$(t eq "$G" "$E")" "R4($A/c12) 三种用户条目连同 Mine 组原样不动（照框架样子写的也不被换成当前写法）" "$E" "$G"
+  cp "$S" "$T.1"; inst "$T" "$T.out2" "$T.err2" || true; N=$(cat "$T.out2" "$T.err2" | grep -cF "$R5" || true)
+  chk "$(t eq "$(cmp -s "$S" "$T.1" && echo 同)/$N" 同/0)" "R6($A/c12) 升级到新写法后再装一次：settings.json 逐字节不变、不再点名" "同/0（逐字节/点名行数）" "$(cmp -s "$S" "$T.1" && echo 同 || echo 变)/$N"
+  # c13（#167 第二轮第 12 条）：下游还是旧写法，stop-gate 那一组里另有一条用户自己写的 -e 包装——不带 /*cc-base-boot*/ 标记、最后一项是框架的
+  #   stop-gate、timeout 77 与模板不同。升级后它逐字留在原组（不被认成框架条目改掉、删掉），没有哪一组有两条一模一样的注册
+  U3='{"type":"command","command":"node","args":["-e","import(process.argv[1])","${CLAUDE_PROJECT_DIR}/.claude/hooks/stop-gate.mjs"],"timeout":77}'
+  fx c13 update "all(s).forEach(x => { if (Array.isArray(x.h.args) && x.h.args.length === 3) x.h.args = [x.h.args[2]] }); at(s,'stop-gate').g.hooks.push($U3)"
+  W="canon(all(s).filter(x => (x.h.args || [])[1] === 'import(process.argv[1])').map(x => [x.e, 'matcher' in x.g ? x.g.matcher : '-', x.h]))"
+  E=$(q "$T.pre" "$W"); G=$(q "$S" "$W")
+  chk "$(t eq "$G" "$E")" "R4($A/c13) 用户自己写的 -e 包装（不带标记、指框架的 stop-gate、timeout 77）逐字留在原组" "$E" "$G"
+  G=$(q "$S" "all(s).filter((x, i, A) => A.some((y, j) => j > i && y.g === x.g && canon(y.h) === canon(x.h))).map(x => x.e + ':' + id(x.h)).join(' ') || '无'")
+  chk "$(t eq "$G" 无)" "R4($A/c13) 升级后没有哪一组有两条一模一样的注册" 无 "$G"
   [ $A = sh ] || continue
   # 无 jq（sh 臂独有）：PATH 换成只缺 jq 的软链目录，c1 的夹具。真装不合并 settings.json，计划也得对得上
   NJ="$TMP/nojq"; mkdir -p "$NJ"; IFS=:; for d in $PATH; do for f in "$d"/*; do n=${f##*/}; [ "$n" = jq ] || [ -e "$NJ/$n" ] || ln -s "$f" "$NJ/$n" 2>/dev/null || true; done; done; unset IFS
@@ -130,7 +152,7 @@ for A in sh ps1; do
   else OP=$PATH; PATH=$NJ; fx nojq any "at(s,'tdd-gate').g.matcher = 'Agent'"; PATH=$OP; fi
 done
 # R8（防回归位）：同一个源、同一个老项目，sh 与 ps1 升级后 hooks 按 JSON 相同；statusLine 两边本来就不同，不比
-for c in c1 c3 c4; do
+for c in c1 c3 c4 c12 c13; do
   if [ -f "$TMP/sh-$c.pre" ] && [ -f "$TMP/ps1-$c.pre" ]; then
     P=$(q "$TMP/sh-$c.pre" 'canon(s.hooks) === canon(o.hooks)' "$TMP/ps1-$c.pre")
     G=$(q "$TMP/sh-$c/.claude/settings.json" 'canon(s.hooks) === canon(o.hooks)' "$TMP/ps1-$c/.claude/settings.json")

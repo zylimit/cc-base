@@ -3,6 +3,10 @@
 # test-hook-form.sh — hook-form.mjs 形态互转回归（exec form <-> string form，无依赖 claude CLI）。
 # 契约：只转指向 .claude/hooks/<name>.mjs 的两种逐字模板，其余条目原样不动；往返无损（本仓 settings.json
 #   --to string 再 --to exec 逐字节回到原样）；幂等；--check 四态 exec / string / mixed / none，mixed 退 1。
+#   exec form 的当前写法是 -e、引导代码、钩子路径三项（#167），string 转 exec 写它；旧写法（args 只有路径）与别的版本的
+#   引导代码（以 /*cc-base-boot*/ 开头）也认作 exec form，--to exec 不动它们（换成当前写法归安装器按模板同步，HF-T7 / HF-T8）；
+#   不带这个标记的 -e 条目是用户自己写的，两向都原样不动（HF-T10，#167 第二轮第 12 条）。期望值里的引导代码
+#   一律从 hook-form.mjs 现转出来取（BOOT），不在测试里另抄一份。
 # 分级取舍：形态转坏的代价是 Cursor 侧闸全哑或 Claude Code 侧报 hook error，但只在显式 --hook-form string
 #   时才走到，所以标 medium，不进 high。往返无损那条是硬约束，拿本仓真 settings 判，不另造。
 # 依赖：node（目标机器只保证 node + git + coreutils）。对本仓只读，夹具都在临时目录。
@@ -36,6 +40,14 @@ check() {
     out=$(node "$HF" --check --file "$1" 2>&1) || rc=$?
     printf '%s/%s' "$out" "$rc"
 }
+
+# BOOT：hook-form.mjs 写出的引导代码原文，从一份 string form 夹具转出来取；ex <名> 打当前写法的 args 紧凑 JSON，拼期望值用
+printf '{"hooks":{"Stop":[{"hooks":[{"type":"command","command":"node .claude/hooks/x.mjs"}]}]}}\n' >"$TMP/boot.json"
+node "$HF" --to exec --file "$TMP/boot.json" >/dev/null 2>&1 || true
+BOOT=$(node -e 'process.stdout.write(String(JSON.parse(require("node:fs").readFileSync(process.argv[1], "utf8")).hooks.Stop[0].hooks[0].args[1]))' "$TMP/boot.json" 2>/dev/null || true)
+[ "${#BOOT}" -gt 100 ] || { echo "test-hook-form: 取不到 hook-form.mjs 写出的引导代码（${#BOOT} 字符）" >&2; exit 1; }
+# shellcheck disable=SC2016  # 格式串里的 ${CLAUDE_PROJECT_DIR} 是字面量
+ex() { printf '["-e","%s","${CLAUDE_PROJECT_DIR}/.claude/hooks/%s.mjs"]' "$BOOT" "$1"; }
 
 # ---- HF-1 往返无损 ----
 cp "$ROOT/.claude/settings.json" "$TMP/rt.json"
@@ -93,9 +105,10 @@ chk "$([ "$keep_before" = "$keep_after" ] && [ "$conv" = '{"type":"command","com
     "原样=$([ "$keep_before" = "$keep_after" ] && echo Y || echo N)；stop-gate=$conv"
 back=$(node -e "$pick" "$TMP/to-exec.json" | sed -n '3p')
 # shellcheck disable=SC2016  # 单引号内是期望值原文：exec form 的 ${CLAUDE_PROJECT_DIR} 本来就是字面量，不该展开
-chk "$([ "$back" = '{"type":"command","command":"node","args":["${CLAUDE_PROJECT_DIR}/.claude/hooks/notify.mjs"],"asyncRewake":true,"timeout":10}' ] && echo 0 || echo 1)" \
-    "HF-3b string 转 exec：args 插在 command 后，其余键按原序（asyncRewake 在 timeout 前）" \
-    '{"type":"command","command":"node","args":["${CLAUDE_PROJECT_DIR}/.claude/hooks/notify.mjs"],"asyncRewake":true,"timeout":10}' "$back"
+exp_back='{"type":"command","command":"node","args":'"$(ex notify)"',"asyncRewake":true,"timeout":10}'
+chk "$([ "$back" = "$exp_back" ] && echo 0 || echo 1)" \
+    "HF-3b string 转 exec：写成当前写法（-e、引导代码、路径），args 插在 command 后，其余键按原序（asyncRewake 在 timeout 前）" \
+    '{"type":"command","command":"node","args":["-e","<BOOT>","${CLAUDE_PROJECT_DIR}/.claude/hooks/notify.mjs"],"asyncRewake":true,"timeout":10}' "$([ "$back" = "$exp_back" ] && echo 同上 || echo "$back")"
 
 # ---- HF-4 幂等 ----
 cp "$TMP/to-string.json" "$TMP/idem.json"
@@ -156,6 +169,10 @@ command=node 但 args 空数组|{"type":"command","command":"node","args":[]}
 历史 .sh 条目|{"type":"command","command":"\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/x.sh"}
 .sh 的 exec 形|{"type":"command","command":"node","args":["${CLAUDE_PROJECT_DIR}/.claude/hooks/x.sh"]}
 string 形带尾随空格|{"type":"command","command":"node .claude/hooks/x.mjs "}
+-e 但 args 四项|{"type":"command","command":"node","args":["-e","x","${CLAUDE_PROJECT_DIR}/.claude/hooks/x.mjs","--y"]}
+--eval 而不是 -e|{"type":"command","command":"node","args":["--eval","x","${CLAUDE_PROJECT_DIR}/.claude/hooks/x.mjs"]}
+-e 后面不是字符串|{"type":"command","command":"node","args":["-e",1,"${CLAUDE_PROJECT_DIR}/.claude/hooks/x.mjs"]}
+-e 只两项|{"type":"command","command":"node","args":["-e","${CLAUDE_PROJECT_DIR}/.claude/hooks/x.mjs"]}
 LIST
 
 # ---- HF-T2 混合文件 ----
@@ -210,8 +227,8 @@ done
 
 # ---- HF-T5 其余键保真 ----
 mkset "$TMP/k.json" \
-    '{"type":"command","command":"node","args":["${CLAUDE_PROJECT_DIR}/.claude/hooks/a.mjs"],"note":"x","meta":{"a":[1,2]},"timeout":0,"asyncRewake":false,"matcher":"Bash"}' \
-    '{"type":"command","command":"node","args":["${CLAUDE_PROJECT_DIR}/.claude/hooks/b.mjs"],"timeout":0,"zeta":null,"alpha":{"b":{"c":[]}}}'
+    '{"type":"command","command":"node","args":'"$(ex a)"',"note":"x","meta":{"a":[1,2]},"timeout":0,"asyncRewake":false,"matcher":"Bash"}' \
+    '{"type":"command","command":"node","args":'"$(ex b)"',"timeout":0,"zeta":null,"alpha":{"b":{"c":[]}}}'
 cp "$TMP/k.json" "$TMP/k.orig"
 node "$HF" --to string --file "$TMP/k.json" >/dev/null 2>&1
 mid_first=$(first_hook "$TMP/k.json")
@@ -229,9 +246,10 @@ node "$HF" --to exec --file "$TMP/nt2.json" >/dev/null 2>&1; r2=$(first_hook "$T
 chk "$([ "$r1" = '{"type":"command","command":"node .claude/hooks/a.mjs","timeout":7}' ] && echo 0 || echo 1)" \
     "HF-T5b type 缺失的 exec 条目 --to string：type 补成 command 且在首位（有意补齐）" \
     '{"type":"command","command":"node .claude/hooks/a.mjs","timeout":7}' "$r1"
-chk "$([ "$r2" = '{"type":"command","command":"node","args":["${CLAUDE_PROJECT_DIR}/.claude/hooks/a.mjs"],"timeout":7}' ] && echo 0 || echo 1)" \
-    "HF-T5c type 缺失且 timeout 在 command 前的 string 条目 --to exec：type 补齐置首，command / args 紧随，timeout 殿后" \
-    '{"type":"command","command":"node","args":["${CLAUDE_PROJECT_DIR}/.claude/hooks/a.mjs"],"timeout":7}' "$r2"
+exp_r2='{"type":"command","command":"node","args":'"$(ex a)"',"timeout":7}'
+chk "$([ "$r2" = "$exp_r2" ] && echo 0 || echo 1)" \
+    "HF-T5c type 缺失且 timeout 在 command 前的 string 条目 --to exec：type 补齐置首，command / args（当前写法）紧随，timeout 殿后" \
+    '{"type":"command","command":"node","args":["-e","<BOOT>","${CLAUDE_PROJECT_DIR}/.claude/hooks/a.mjs"],"timeout":7}' "$([ "$r2" = "$exp_r2" ] && echo 同上 || echo "$r2")"
 
 # ---- HF-T6 无改动不写文件 ----
 mkset "$TMP/w-s.json" '{"type":"command","command":"node .claude/hooks/a.mjs"}' '{"type":"command","command":"echo u"}'
@@ -243,6 +261,49 @@ mt_s2=$(stat -c %y "$TMP/w-s.json"); mt_e2=$(stat -c %y "$TMP/w-e.json")
 chk "$([ "$mt_s" = "$mt_s2" ] && [ "$mt_e" = "$mt_e2" ] && printf '%s\n%s\n' "$o_ws" "$o_we" | grep -c 'converted=0' | grep -q '^2$' && echo 0 || echo 1)" \
     "HF-T6 已是目标形态：--to 同形态 converted=0 且 mtime（纳秒）前后相同，即没有写文件" \
     "两个文件 mtime 不变、各 converted=0" "string 文件 mtime 变=$([ "$mt_s" = "$mt_s2" ] && echo 否 || echo 是)；exec 文件 mtime 变=$([ "$mt_e" = "$mt_e2" ] && echo 否 || echo 是)；$(printf '%s' "$o_ws" | grep -o 'converted=[0-9]*') $(printf '%s' "$o_we" | grep -o 'converted=[0-9]*')"
+
+# ---- HF-T7 旧写法（args 只有路径）：认作 exec，--to exec 不动；--to string 照转，转回来是当前写法、其余键按原序 ----
+mkset "$TMP/old.json" '{"type":"command","command":"node","args":["${CLAUDE_PROJECT_DIR}/.claude/hooks/a.mjs"],"asyncRewake":true,"timeout":3}'
+cp "$TMP/old.json" "$TMP/old.orig"
+g7=$(check "$TMP/old.json"); o7=$(node "$HF" --to exec --file "$TMP/old.json" 2>&1); s7=$(cmp -s "$TMP/old.json" "$TMP/old.orig" && echo Y || echo N)
+node "$HF" --to string --file "$TMP/old.json" >/dev/null 2>&1; m7=$(first_hook "$TMP/old.json")
+node "$HF" --to exec --file "$TMP/old.json" >/dev/null 2>&1; f7=$(first_hook "$TMP/old.json")
+e7='{"type":"command","command":"node","args":'"$(ex a)"',"asyncRewake":true,"timeout":3}'
+chk "$([ "$g7" = exec/0 ] && [ "$s7" = Y ] && printf '%s' "$o7" | grep -q 'converted=0' && [ "$m7" = '{"type":"command","command":"node .claude/hooks/a.mjs","asyncRewake":true,"timeout":3}' ] && [ "$f7" = "$e7" ] && echo 0 || echo 1)" \
+    "HF-T7 旧写法认作 exec：--check 报 exec、--to exec 不动（converted=0、逐字节不变）；--to string 照转，再 --to exec 是当前写法" \
+    "exec/0｜不动=Y converted=0｜中间 string form｜转回当前写法" \
+    "${g7}｜不动=$s7 $(printf '%s' "$o7" | grep -o 'converted=[0-9]*')｜中间 ${m7}｜转回$([ "$f7" = "$e7" ] && echo 当前写法 || echo "：$f7")"
+
+# ---- HF-T8 别的版本的引导代码（-e、以 /*cc-base-boot*/ 开头的另一段代码、框架路径）：认作 exec，--to exec 不动；--to string 照转 ----
+mkset "$TMP/ov.json" '{"type":"command","command":"node","args":["-e","/*cc-base-boot*/import(process.argv[1])","${CLAUDE_PROJECT_DIR}/.claude/hooks/a.mjs"],"timeout":5}'
+cp "$TMP/ov.json" "$TMP/ov.orig"
+g8=$(check "$TMP/ov.json"); o8=$(node "$HF" --to exec --file "$TMP/ov.json" 2>&1); s8=$(cmp -s "$TMP/ov.json" "$TMP/ov.orig" && echo Y || echo N)
+node "$HF" --to string --file "$TMP/ov.json" >/dev/null 2>&1; m8=$(first_hook "$TMP/ov.json")
+chk "$([ "$g8" = exec/0 ] && [ "$s8" = Y ] && printf '%s' "$o8" | grep -q 'converted=0' && [ "$m8" = '{"type":"command","command":"node .claude/hooks/a.mjs","timeout":5}' ] && echo 0 || echo 1)" \
+    "HF-T8 别的版本的引导代码（带标记）认作 exec：--check 报 exec、--to exec 不动；--to string 转成 string form" \
+    'exec/0｜不动=Y converted=0｜{"type":"command","command":"node .claude/hooks/a.mjs","timeout":5}' \
+    "${g8}｜不动=$s8 $(printf '%s' "$o8" | grep -o 'converted=[0-9]*')｜$m8"
+
+# ---- HF-T9 当前写法另一向往返：string → exec → string 逐字节回原样（exec → string → exec 由 HF-1 拿本仓 settings 判）----
+mkset "$TMP/rt2.json" '{"type":"command","command":"node .claude/hooks/a.mjs","note":"x","timeout":0}' '{"type":"command","command":"echo u"}'
+cp "$TMP/rt2.json" "$TMP/rt2.orig"
+node "$HF" --to exec --file "$TMP/rt2.json" >/dev/null 2>&1; m9=$(first_hook "$TMP/rt2.json")
+node "$HF" --to string --file "$TMP/rt2.json" >/dev/null 2>&1
+e9='{"type":"command","command":"node","args":'"$(ex a)"',"note":"x","timeout":0}'
+chk "$(cmp -s "$TMP/rt2.json" "$TMP/rt2.orig" && [ "$m9" = "$e9" ] && echo 0 || echo 1)" \
+    "HF-T9 string → exec → string 逐字节回原样，中间态是当前写法" \
+    "中间态当前写法、cmp 一致" "中间态$([ "$m9" = "$e9" ] && echo 当前写法 || echo "：$m9")、cmp=$(cmp -s "$TMP/rt2.json" "$TMP/rt2.orig" && echo 一致 || echo 不一致)"
+
+# ---- HF-T10 用户自己写的 -e 包装（不带 /*cc-base-boot*/ 标记、最后一项是框架路径，#167 第二轮第 12 条）：不是框架条目——--check 不数它，
+#      --to string 再 --to exec 都逐字留着；同文件里 string form 的框架条目照转 ----
+U10='{"type":"command","command":"node","args":["-e","import(process.argv[1])","${CLAUDE_PROJECT_DIR}/.claude/hooks/a.mjs"],"timeout":7}'
+mkset "$TMP/uw.json" "$U10" '{"type":"command","command":"node .claude/hooks/b.mjs"}'
+g10=$(check "$TMP/uw.json"); node "$HF" --to string --file "$TMP/uw.json" >/dev/null 2>&1; m10=$(first_hook "$TMP/uw.json")
+node "$HF" --to exec --file "$TMP/uw.json" >/dev/null 2>&1; f10=$(first_hook "$TMP/uw.json"); c10=$(check "$TMP/uw.json")
+chk "$([ "$g10" = string/0 ] && [ "$m10" = "$U10" ] && [ "$f10" = "$U10" ] && [ "$c10" = exec/0 ] && echo 0 || echo 1)" \
+    "HF-T10 用户自己写的 -e 包装不是框架条目：--check 不数它；--to string、再 --to exec 后它都逐字不变；同文件的 b 照转成 exec" \
+    "string/0｜--to string 后原样｜--to exec 后原样｜exec/0" \
+    "${g10}｜$([ "$m10" = "$U10" ] && echo 原样 || echo "$m10")｜$([ "$f10" = "$U10" ] && echo 原样 || echo "$f10")｜${c10}"
 }
 
 echo ""

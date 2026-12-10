@@ -17,12 +17,12 @@ tail -20 .claude/evidence/gate-block.log
 **先查**：
 
 ```bash
-bash .claude/scripts/doctor.sh .          # 看「settings.json 每条 hook 的 args[0] 都指向真实存在的文件」「hook 语法」「node 可用」三行
+bash .claude/scripts/doctor.sh .          # 看「settings.json 每条 hook 都指向真实存在的文件」「hook 语法」「node 可用」三行
 node --check .claude/hooks/stop-gate.mjs
 claude --version
 ```
 
-**原因**（`doctor.sh` 逐项对应）：`node` 不在 PATH（22 个 hook 全靠它）；`settings.json` 不是合法 JSON；某条 hook 的 `args[0]` 指向不存在的文件（老版本装出来的 `.sh/.ps1` 还挂着）；hook 语法错，注册着却起不来，每次事件报一次 hook error 而那行小字没人读；Claude Code 版本太老不认 exec form（`command: node` + `args`）；在错误目录启动导致 `.claude/settings.json` 没被加载。
+**原因**（`doctor.sh` 逐项对应）：`node` 不在 PATH（22 个 hook 全靠它）；`settings.json` 不是合法 JSON；某条 hook 的钩子路径（exec form 是 `args` 的最后一项）指向不存在的文件（老版本装出来的 `.sh/.ps1` 还挂着）；会话的当前目录与 `${CLAUDE_PROJECT_DIR}` 都不在装了框架的项目里（stderr 有「钩子 <名> 没跑：CLAUDE_PROJECT_DIR 指的 … 里没有 …」，在项目根重开会话或 cd 回项目；变量指的目录里没有这道钩子时，引导代码从当前目录起、含它本身逐级往上，只认同时满足四条的目录：有这道钩子、有 `.git`（目录、文件都算）、路径里没有 `node_modules` 这一段、Mac/Linux 上钩子文件与 `.claude/hooks` 目录都归你，`.claude/hooks` 是软链也不认——不在仓库里的拷贝、依赖包里的同名文件、别人放的文件都不跑；以 root 跑、项目文件属主是别人时，例如容器里挂进来的宿主目录，往上找同样不认，钩子照旧只说一句不跑；当前目录已被删时那句话写「当前目录取不到」）；hook 语法错，注册着却起不来，每次事件报一次 hook error 而那行小字没人读；Claude Code 版本太老不认 exec form（`command: node` + `args`）；在错误目录启动导致 `.claude/settings.json` 没被加载。
 
 **处置**：`doctor.sh` 报什么修什么。老安装升级上来的跑 `bash .claude/scripts/fix-platform.sh`（删 hooks/ 下遗留 `.sh/.ps1`、把 settings 里指向它们的 command 改写成 exec form、补 scripts 执行位，幂等）；Windows 跑 `fix-platform.ps1`。`SessionStart` 横幅在 `source=compact/resume` 时静默是设计（`session-rules-banner.mjs`），不算故障。
 

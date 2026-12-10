@@ -8,6 +8,10 @@
 # Rewritten entries follow the form the file already uses: if any .mjs entry is string form
 # ("node .claude/hooks/<name>.mjs", the one Cursor reads), the rewrite is string form too, otherwise exec form.
 # Entries already on .mjs are never rewritten, whichever form they are in - converting forms is hook-form.mjs's job.
+# The current exec spelling (the bootstrap of #167) lives in hook-form.mjs alone: with node on PATH a rewritten entry is
+# first written in string form and hook-form.mjs --to exec turns it into exec form once the file is saved; without node
+# it gets the older spelling (args = the path alone) - hooks need node to run anyway, and the template sync of the next
+# setup run replaces it.
 # No dependency on the cc-base repo or jq -uses pwsh built-in ConvertFrom-Json/ConvertTo-Json.
 # Usage: pwsh -File fix-platform.ps1 [-Target <dir>]    -Target defaults to "." or reads CLAUDE_PROJECT_DIR.
 [CmdletBinding()]
@@ -24,10 +28,12 @@ if (-not (Test-Path $settings)) { throw "settings.json not found: $settings (run
 
 Write-Host '=== fix-platform (Windows/.ps1) ===' -ForegroundColor Cyan
 
-# exec form template, byte-identical to the shipped settings.json: placeholders are brace-only, path forward-slash only.
+# The older exec spelling (args = the path alone), used only without node. Placeholders are brace-only, forward slashes.
 $argForm = '${CLAUDE_PROJECT_DIR}/.claude/hooks/'
 # string form template, same as hook-form.mjs: no args key, path relative to the project root, forward slashes, no placeholder.
 $stringForm = 'node .claude/hooks/'
+$hookForm = Join-Path $PSScriptRoot 'hook-form.mjs'
+$viaForm = [bool](Get-Command node -ErrorAction SilentlyContinue) -and (Test-Path $hookForm)
 
 function Test-IsStringForm($h) {
   if ($null -eq $h) { return $false }
@@ -100,7 +106,7 @@ if ($data.hooks) {
         $type = 'command'
         if ($h.PSObject.Properties['type'] -and $h.type) { $type = [string]$h.type }
         $newEntry | Add-Member -NotePropertyName type -NotePropertyValue $type -Force
-        if ($useString) {
+        if ($useString -or $viaForm) {
           $newEntry | Add-Member -NotePropertyName command -NotePropertyValue ($stringForm + $name + '.mjs') -Force
         } else {
           $newEntry | Add-Member -NotePropertyName command -NotePropertyValue 'node' -Force
@@ -141,6 +147,12 @@ if (Test-Path "$settings.bak") {
   Write-Host "backup: $settings.bak"
 }
 $data | ConvertTo-Json -Depth 20 | Set-Content $settings -Encoding UTF8
+# An exec-form file: the entries rewritten above are in string form for now; hook-form.mjs --to exec turns them into the
+# current exec spelling. The file had no string-form entry (or $useString would be set), so only these change.
+if ($converted -gt 0 -and $viaForm -and -not $useString) {
+  & node $hookForm --to exec --file $settings
+  if ($LASTEXITCODE -ne 0) { throw "hook-form.mjs --to exec failed (exit $LASTEXITCODE); the rewritten entries are still in string form: $settings" }
+}
 
 # Delete the hook files an older install left behind: .claude/hooks/*.sh|*.ps1, lib-*.sh / lib-*.ps1 included.
 # Nothing ships them any more; left in place they only make doctor.sh / gate-audit.sh keep counting them.

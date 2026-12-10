@@ -169,7 +169,7 @@ runFailOpen(async () => {
 
 进 `profile.floor` 的是地板闸：任何档都拦，`gateMode` 直接返回最严值，不读表；地板闸自己不问档位（`secret-exfil-guard.mjs` / `dangerous-pkill-guard.mjs` 头注释）。
 
-`tier validate` 校验：三档单调（fast ≤ standard ≤ strict）、floor 不出现在档位表、kind 与取值域匹配、`raise.to` 合法、无未知字段、**已注册 hook（从 settings.json 的 `args[0]` 现算）必须在表里或在 floor**、表里不许有不存在的 hook id。本仓实跑：
+`tier validate` 校验：三档单调（fast ≤ standard ≤ strict）、floor 不出现在档位表、kind 与取值域匹配、`raise.to` 合法、无未知字段、**已注册 hook（从 settings.json 各条 `args` 里的钩子路径现算）必须在表里或在 floor**、表里不许有不存在的 hook id。本仓实跑：
 
 ```
 $ node .claude/harness/harness.mjs tier validate
@@ -180,20 +180,24 @@ $ node .claude/harness/harness.mjs tier validate
 
 ### 第三步：settings.json 注册
 
-exec form，不经 shell，三个平台逐字相同（Pinned）：
+exec form，不经 shell，三个平台逐字相同（Pinned）。`args` 是三项：`-e`、一段内联的引导代码、钩子路径（#167）：
 
 ```json
 {
   "type": "command",
   "command": "node",
-  "args": ["${CLAUDE_PROJECT_DIR}/.claude/hooks/<hook-id>.mjs"],
+  "args": ["-e", "<引导代码>", "${CLAUDE_PROJECT_DIR}/.claude/hooks/<hook-id>.mjs"],
   "timeout": 5
 }
 ```
 
+引导代码别手抄：先按 string form 写这一条（`"command": "node .claude/hooks/<hook-id>.mjs"`，没有 `args`），再跑 `node .claude/scripts/hook-form.mjs --to exec`，它把这一条换成当前的 exec form；或者复制一条现有注册，只改最后一项。引导代码原文只在 `hook-form.mjs` 里有一份：变量指的目录里有这道钩子就照旧跑它；会话从别处切进项目、变量还指着别处时，从当前目录往上找到仓库根再跑（有这道钩子、有 `.git`、路径里没有 `node_modules`、钩子文件与 `.claude/hooks` 目录归当前用户且目录不是软链，四条都满足才认）。
+
+引导代码以固定标记 `/*cc-base-boot*/` 开头，安装器与 `hook-form.mjs` 凭这个标记认框架的注册。自己写的 `-e` 包装不带标记，安装器升级时就不动它，`hook-form.mjs` 两向转换也原样留着；反过来，别把这个标记抄进自己的包装，带了标记就会被当成框架条目、升级时换成模板的写法。
+
 放进对应事件的 `matcher` 组：`PreToolUse` 现有 `Bash` / `Edit|Write` / `Agent` 三组，`PostToolUse` 有 `Bash` / `Edit|Write` / `Edit|Write|NotebookEdit`，`Stop` / `SubagentStop`（matcher `implementer|code-reviewer|tester|deployer`）/ `PreCompact` / `PostCompact` / `SessionStart` / `UserPromptSubmit` / `UserPromptExpansion` / `Notification`。后台形态加 `"asyncRewake": true`（`harness-async-verify.mjs` 的注册）。占位符只认花括号 `${CLAUDE_PROJECT_DIR}`。
 
-`test-hooks-settings.sh` 锁注册面：exec form、`args[0]` 存在、零 `.sh/.ps1`、timeout 保值。`doctor.sh` 判每条 `args[0]` 指向的文件真的在。
+`test-hooks-settings.sh` 锁注册面：exec form 的当前写法、引导代码与 `hook-form.mjs` 写出的逐字相同、钩子路径存在、零 `.sh/.ps1`，另有一道探针看引导代码把 `process.argv` 与 `CLAUDE_PROJECT_DIR` 整理对了。`doctor.sh` 判每条的钩子路径（exec form 是 `args` 最后一项）指向的文件真的在。
 
 ### 第四步：写用例
 

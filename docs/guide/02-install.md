@@ -105,7 +105,7 @@ bash .claude/scripts/doctor.sh .
 doctor: 通过
 ```
 
-doctor 会核对：每个 hook 文件存在且 `node --check` 通过、`settings.json` 每条 hook 的 `args[0]` 指向真实文件、agents 名单与 CLAUDE.md 调度表一致、rules 地板文件齐全、清单 SHA 全量一致。任何一条 `✗` 都说明装歪了，按它点名的文件补。
+doctor 会核对：每个 hook 文件存在且 `node --check` 通过、`settings.json` 每条 hook 的钩子路径（exec form 是 `args` 的最后一项）指向真实文件、agents 名单与 CLAUDE.md 调度表一致、rules 地板文件齐全、清单 SHA 全量一致。任何一条 `✗` 都说明装歪了，按它点名的文件补。
 
 然后在项目根启动 Claude Code。SessionStart 会打两段：
 

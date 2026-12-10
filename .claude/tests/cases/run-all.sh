@@ -189,7 +189,7 @@ else
     AUDIT_NOTE="；audit 测试 SKIPPED（无 node）"
 fi
 # hook 单运行时的两份回归网：22 个 .mjs 的行为（喂 stdin 断言 stdout/退出码/状态文件副作用）
-#   与 settings.json 的注册面（exec form、args[0] 存在、零 .sh/.ps1、timeout 保值）。
+#   与 settings.json 的注册面（exec form 的当前写法、args 里的钩子路径存在、零 .sh/.ps1、timeout 保值）。
 #   引擎崩掉给契约外退出码时闸不许静默放行的那 28 条红锁，已并进 test-hooks-node.sh 的
 #   SG / PC 组（原 test-hook-failopen.sh 随 Phase D 退役）。
 #   与 cases/test-harness.sh 分工——那份锁「引擎端到端链路该有的行为」，这两份锁「闸自己的行为」。
@@ -201,7 +201,7 @@ fi
 #   人读文档算法设计的取事实与页面两套跟着 arch-pages，测试设计的取事实与页面两套再跟在它们后面，业务入门与上手指南的两套跟在它们后面，需求关联的两套跟在最后。
 HOOKS_NOTE=""
 if command -v node >/dev/null 2>&1; then
-    for s in test-hooks-floor.sh test-hooks-node.sh test-hooks-settings.sh test-hook-form.sh test-tier.sh test-tier-hardening.sh test-distribution.sh test-skills-lint-wording.sh test-progress-archive.sh test-progress-archive-direction.sh test-plan-archive.sh test-readable-sql-ddl.sh test-readable-db-pages.sh test-readable-code-scan.sh test-readable-notes.sh test-readable-check.sh test-readable-commit-hook.sh test-commit-hook-relay.sh test-hook-relay.sh test-readable-md-blocks.sh test-readable-spec-pages.sh test-readable-spec-guard.sh test-readable-spec-figures.sh test-readable-code-imports.sh test-readable-code-routes.sh test-readable-arch-modules.sh test-readable-arch-pages.sh test-readable-design-facts.sh test-readable-design-pages.sh test-readable-test-facts.sh test-readable-test-pages.sh test-readable-biz-guide-facts.sh test-readable-biz-guide-pages.sh test-readable-links-facts.sh test-readable-links-pages.sh; do
+    for s in test-hooks-floor.sh test-hooks-node.sh test-hooks-settings.sh test-hook-form.sh test-tier.sh test-tier-hardening.sh test-distribution.sh test-skills-lint-wording.sh test-progress-archive.sh test-progress-archive-direction.sh test-plan-archive.sh test-readable-sql-ddl.sh test-readable-db-pages.sh test-readable-code-scan.sh test-readable-notes.sh test-readable-check.sh test-readable-commit-hook.sh test-commit-hook-relay.sh test-hook-relay.sh test-hook-locate.sh test-readable-md-blocks.sh test-readable-spec-pages.sh test-readable-spec-guard.sh test-readable-spec-figures.sh test-readable-code-imports.sh test-readable-code-routes.sh test-readable-arch-modules.sh test-readable-arch-pages.sh test-readable-design-facts.sh test-readable-design-pages.sh test-readable-test-facts.sh test-readable-test-pages.sh test-readable-biz-guide-facts.sh test-readable-biz-guide-pages.sh test-readable-links-facts.sh test-readable-links-pages.sh; do
         run_test "$TESTS_DIR/$s" || mark_static_fail "$s"
     done
 else

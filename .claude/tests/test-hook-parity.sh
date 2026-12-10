@@ -2,7 +2,7 @@
 # risk: low
 # test-hook-parity.sh — settings.json 与 hooks/ 目录的一一对应对拍（无依赖 claude CLI）。
 #
-# 分工：形态那一面归 test-hooks-settings.sh（exec form、args[0] 落地）。本文件只做两个方向的
+# 分工：形态那一面归 test-hooks-settings.sh（exec form、args 里的钩子路径落地）。本文件只做两个方向的
 #   集合对拍——目录里的 .mjs 有没有全被注册，注册表里的名字有没有全在目录里。反向漏一个
 #   （写了 hook 却忘了注册）的后果是「闸装了却从来不触发」，最难发现的那种失效。
 #
@@ -34,7 +34,8 @@ chk() {
     echo "         GOT    $4"
 }
 
-# 注册名清单：展平所有事件下的 hook，从 args[0]（exec form）或 command 里抠出 hooks/<name> 的
+# 注册名清单：展平所有事件下的 hook，从 args 里那条钩子路径（exec form 旧写法是唯一一项，#167 的当前写法是 -e 与
+# 引导代码之后的最后一项；一项都不像时取 args[0]）或 command 里抠出 hooks/<name> 的
 # name，每行一个。抠不出名字的记成 ?<原文>——那种条目会在下面两个方向里各红一次，比静默丢掉强。
 REG=$(node -e '
 const fs = require("node:fs");
@@ -43,7 +44,8 @@ const out = [];
 for (const ev of Object.keys(s.hooks || {})) {
   for (const g of (s.hooks[ev] || [])) {
     for (const h of (g.hooks || [])) {
-      const a = Array.isArray(h.args) && h.args.length ? String(h.args[0]) : String(h.command || "");
+      const args = Array.isArray(h.args) ? h.args.map(String) : [];
+      const a = args.find((x) => /hooks[\/\\][A-Za-z0-9_-]+\.[A-Za-z0-9]+$/.test(x)) || args[0] || String(h.command || "");
       const m = a.match(/hooks[\/\\]([A-Za-z0-9_-]+)\.[A-Za-z0-9]+$/);
       out.push(m ? m[1] : "?" + a);
     }

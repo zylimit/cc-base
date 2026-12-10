@@ -6,6 +6,9 @@
 #   command 改写成 .mjs 条目、statusLine 归一到 statusline.mjs ③ scripts/*.sh 补执行位。
 # 改写成哪种形态沿用文件里已有的 .mjs 条目：有 string form（`node .claude/hooks/<name>.mjs`，给 Cursor 用的）
 #   就产 string form，否则 exec form。已是 .mjs 的条目不管哪种形态一律不改写——形态互转归 hook-form.mjs。
+#   exec form 的当前写法（#167 的引导代码）只在 hook-form.mjs 里有一份：有 node 时改写的条目先写成 string form，写完交
+#   hook-form.mjs --to exec 转过去；没 node 写旧写法（args 只有路径）——hook 本来就要 node 才跑，装好 node 再跑 setup，
+#   模板同步会把它换成当前写法。
 # 不依赖 cc-base 仓库在场、不依赖 jq——用 python3 解析/写回 JSON（python3 是 cc-base 已有依赖，
 # session-rules-banner 已用 python3 -c 解析 JSON）。python3 不可用时降级报错+指引，不自作主张换实现。
 set -u
@@ -33,6 +36,9 @@ settings="$project_root/.claude/settings.json"
 [ -f "$settings" ] || die "找不到 settings.json：${settings}（请在项目根运行，或设 CLAUDE_PROJECT_DIR）"
 
 hooks_dir="$project_root/.claude/hooks"
+hook_form="$script_dir/hook-form.mjs"
+via_form=0
+if command -v node >/dev/null 2>&1 && [ -f "$hook_form" ]; then via_form=1; fi
 
 if ! command -v python3 >/dev/null 2>&1; then
   die "本机无 python3，无法解析 JSON。python3 是 fix-platform.sh 的必需依赖（不用 jq）。请安装 python3 后重跑；或改在 Windows 跑 fix-platform.ps1。"
@@ -42,10 +48,12 @@ fi
 # 逻辑：遍历 hooks 各 event 各 group.hooks，① 认出指向 .claude/hooks/<name>.sh|.ps1 的条目 ② 同 group 已有
 #       该 hook 的 .mjs 条目就直接删掉旧条目，否则原地改写成全文件已有的那种形态（type/timeout/asyncRewake 原样留）
 #       ③ 不匹配框架 hook 路径的用户自定义 command 一律不动。幂等。
-python3 - "$settings" <<'PYEOF'
-import json, re, sys
+python3 - "$settings" "$hook_form" "$via_form" <<'PYEOF'
+import json, re, subprocess, sys
 
 settings_path = sys.argv[1]
+hook_form = sys.argv[2]
+via_form = sys.argv[3] == '1'
 
 with open(settings_path, 'r', encoding='utf-8') as f:
     data = json.load(f)
@@ -55,7 +63,7 @@ with open(settings_path, 'r', encoding='utf-8') as f:
 LEGACY_HOOK_RE = re.compile(r'\.claude[/\\]hooks[/\\]([A-Za-z0-9_-]+)\.(?:sh|ps1)')
 MJS_HOOK_RE = re.compile(r'\.claude[/\\]hooks[/\\]([A-Za-z0-9_-]+)\.mjs')
 
-# exec form 模板（与仓库 settings.json 逐字一致）：占位符只认花括号，路径只用正斜杠。
+# exec form 的旧写法（args 只有路径），只在没 node 时用；当前写法由 hook-form.mjs 写。占位符只认花括号，路径只用正斜杠。
 ARG_FORM = '${CLAUDE_PROJECT_DIR}/.claude/hooks/'
 # string form 模板（与 hook-form.mjs 同口径）：没有 args 键，路径相对项目根、正斜杠、不带占位符。
 STRING_FORM = 'node .claude/hooks/'
@@ -118,7 +126,7 @@ if isinstance(hooks, dict):
                     dropped += 1
                     continue
                 rest = {k: v for k, v in h.items() if k not in ('type', 'command', 'args')}
-                if use_string:
+                if use_string or via_form:
                     new_h = {
                         'type': h.get('type', 'command'),
                         'command': STRING_FORM + name + '.mjs',
@@ -151,6 +159,13 @@ if isinstance(sl, dict):
 with open(settings_path, 'w', encoding='utf-8') as f:
     json.dump(data, f, indent=2, ensure_ascii=False)
     f.write('\n')
+
+# exec form 的文件：上面改写出来的几条先是 string form，交 hook-form.mjs --to exec 换成当前写法。文件里原本没有
+# string form 条目（有的话 use_string 为真），转的只是这几条。转不成就停，说清条目停在了 string form。
+if converted and via_form and not use_string:
+    r = subprocess.run(['node', hook_form, '--to', 'exec', '--file', settings_path])
+    if r.returncode != 0:
+        sys.exit('fix-platform: hook-form.mjs --to exec 失败（exit %d），改写的条目停在 string form：%s' % (r.returncode, settings_path))
 
 print('fix-platform: converted to %s form=%d, dropped duplicate legacy entries=%d, statusline fixed=%d' % ('string' if use_string else 'exec', converted, dropped, statusline_fixed))
 PYEOF

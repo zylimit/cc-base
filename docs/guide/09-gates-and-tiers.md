@@ -302,7 +302,7 @@ node .claude/harness/harness.mjs tier validate
 | `UNREGISTERED` | settings.json 注册了、表里和 floor 都没有的 hook，会按最严兜底跑 |
 | `OVERRIDE_ON_FLOOR` / `FLOOR_OVERRIDE` / `BAD_OVERRIDE` | overrides 指向地板闸或值非法 |
 
-退出码：0 合规 / 1 有违规 / 3 没有 profile.json（内置表在跑，无物可校——不是通过）。注册清单从 settings.json 的 `args[0]` 现算，不写死。
+退出码：0 合规 / 1 有违规 / 3 没有 profile.json（内置表在跑，无物可校——不是通过）。注册清单从 settings.json 各条 `args` 里以 `<名>.mjs` 结尾的那一项现算（旧写法里它是唯一一项，#167 的当前写法里它排在 `-e` 与引导代码之后），不写死。
 
 ### gate-block.log 账本
 

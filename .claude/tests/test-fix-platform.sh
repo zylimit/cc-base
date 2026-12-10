@@ -3,7 +3,7 @@
 # test-fix-platform.sh — fix-platform 老安装归一回归测试（无依赖 claude CLI）。
 # 契约（docs/v3-work-packs.md D.1 / D.6）：单运行时之后 fix-platform 只干三件事——
 #   ① 删 hooks/ 下历史遗留的 *.sh / *.ps1（含 lib-*）② settings.json 里指向 .sh/.ps1 的 hook
-#   command 改写成 exec form（command=node + args[0] 指 .mjs）、statusLine 归一到 statusline.mjs
+#   command 改写成 exec form（command=node + args 最后一项指 .mjs；有 node 时是 #167 的当前写法）、statusLine 归一到 statusline.mjs
 #   ③ scripts/*.sh 补执行位。
 # fixture 造的是**老安装残留**形态：settings 里还挂着 .sh command、hooks/ 下 .sh/.ps1 与新的
 #   .mjs 并存。这形态最要命的地方在于「删了文件却没改 settings」——每次事件报一次 hook error，
@@ -205,10 +205,15 @@ assert_normalized() {
         "零条不是 string form" "违例：$bad"
     return
   fi
-  bad=$(sq "$cl/settings.json" 'entries.filter(h => h.command !== "node" || !Array.isArray(h.args) || !/\.claude\/hooks\/[A-Za-z0-9_-]+\.mjs$/.test(String(h.args[0] || ""))).map(h => JSON.stringify(h.command)).join(" ") || "无"')
+  bad=$(sq "$cl/settings.json" 'entries.filter(h => h.command !== "node" || !Array.isArray(h.args) || !/\.claude\/hooks\/[A-Za-z0-9_-]+\.mjs$/.test(String(h.args[h.args.length - 1] || ""))).map(h => JSON.stringify(h.command)).join(" ") || "无"')
   chk "$([ "$bad" = "无" ] && echo 0 || echo 1)" \
-      "$tag ③ settings 里每条 hook 都成了 exec form（command=node + args[0] 指 .mjs）" \
+      "$tag ③ settings 里每条 hook 都成了 exec form（command=node + args 最后一项指 .mjs，新旧写法都认）" \
       "零条不是 exec form" "违例：$bad"
+  # ③b（#167）：本机有 node，改写出来的是当前写法——-e、引导代码、钩子路径三项，引导代码由 hook-form.mjs 写
+  bad=$(sq "$cl/settings.json" 'entries.filter(h => !(Array.isArray(h.args) && h.args.length === 3 && h.args[0] === "-e" && String(h.args[1]).startsWith("/*cc-base-boot*/") && /^\$\{CLAUDE_PROJECT_DIR\}\/\.claude\/hooks\/[A-Za-z0-9_-]+\.mjs$/.test(String(h.args[2])))).map(h => JSON.stringify(h.args || h.command)).join(" ") || "无"')
+  chk "$([ "$bad" = "无" ] && echo 0 || echo 1)" \
+      "$tag ③b 改写出来的 exec form 是当前写法（-e、以 /*cc-base-boot*/ 开头的引导代码、钩子路径三项）" \
+      "零条旧写法" "违例：$bad"
 }
 
 echo "===== test-fix-platform ====="

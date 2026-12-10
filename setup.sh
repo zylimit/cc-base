@@ -517,11 +517,15 @@ merge_settings() {
 # 连同所在组的 matcher 一概不动。框架条目所在的位置（事件 + 所在组的 matcher）不是模板注册它的任何一处，就从
 # 原来的组里拿走——拿空的组、拿空的事件删掉，本来就空的不动；拿走的在 $existing 里就缺了，由补缺那一步补回：
 # 追加到模板那个事件的末尾、自成一组、matcher 取模板值。位置对的，command 与 args 以外的键取模板那一条的值，
-# 模板没有的删掉，相同的不动、键序不乱；command 与 args 归形态那一步（hook-form.mjs）管。由来：tdd-gate 的
+# 模板没有的删掉，相同的不动、键序不乱；exec form 的条目 args 也取模板那一条的（#167：旧写法 args 只有路径、或带标记的
+# 引导代码不是模板那一版的，就此换成模板的当前写法；不带标记的 -e 条目认不出 hook 名，是用户条目，走不到这一步），
+# string form 的 command 归形态那一步（hook-form.mjs）管。由来：tdd-gate 的
 # matcher 在模板里从 Agent 改成 Agent|Task，老项目按 hook 名认出「已经有了」整条跳过，装完一字不差，Cursor
 # 下静默失效（2026-11-06）——只补缺不对齐，模板里已有 hook 的任何改动都到不了老项目。
 # 去重键：只有逐字命中两种框架模板之一的条目才按 hook 名（口径同 hook-form.mjs 的 classify）——exec form
-# 是 command 为 node、args 恰好一个元素且等于 ${CLAUDE_PROJECT_DIR}/.claude/hooks/<name>.mjs，string form 是
+# 是 command 为 node、args 最后一项等于 ${CLAUDE_PROJECT_DIR}/.claude/hooks/<name>.mjs，前面要么什么都没有（旧写法），
+# 要么恰好是 -e 与一段以 /*cc-base-boot*/ 开头的引导代码（#167 的当前写法，标记之后哪一版都认；不带这个标记的 -e
+# 条目是用户自己写的包装，按下面的 command + args 整体认，原样不动——审查 F2），string form 是
 # 无 args 键、command 等于 node .claude/hooks/<name>.mjs。两种形态指同一个文件就算同一条，升级一个已是
 # string form 的目标才不会再合进一份 exec form 的重复。其余条目按 command + args 整体：exec form 下 command
 # 都是字面 node，只比 command 会把它们全判成「已存在」；用户自己写的「同一脚本 + 额外参数」也落在这里，
@@ -536,8 +540,10 @@ settings_merge_jq() {
         .hooks |= with_entries(.value |= map(.hooks |= map(select(is_legacy_hook | not))))
       else . end;
     def hook_name:
-      (if .command == "node" and ((.args // null) | type) == "array" and (.args | length) == 1 then
-        (.args[0] | tostring | capture("^\\$\\{CLAUDE_PROJECT_DIR\\}/\\.claude/hooks/(?<n>[A-Za-z0-9_-]+)\\.mjs$") | .n)
+      (if .command == "node" and ((.args // null) | type) == "array"
+          and ((.args | length) == 1 or ((.args | length) == 3 and .args[0] == "-e" and (.args[1] | type) == "string"
+            and (.args[1] | startswith("/*cc-base-boot*/")))) then
+        (.args[-1] | tostring | capture("^\\$\\{CLAUDE_PROJECT_DIR\\}/\\.claude/hooks/(?<n>[A-Za-z0-9_-]+)\\.mjs$") | .n)
       elif (has("args") | not) and ((.command // null) | type) == "string" then
         (.command | capture("^node \\.claude/hooks/(?<n>[A-Za-z0-9_-]+)\\.mjs$") | .n)
       else null end) // null;
@@ -560,6 +566,10 @@ settings_merge_jq() {
         if ($t | has($k)) then .[$k] = $t[$k] else del(.[$k]) end)
       | reduce ($t | keys_unsorted[] | select(. != "command" and . != "args")) as $k (.;
           if has($k) then . else .[$k] = $t[$k] end);
+    # 写法跟模板（#167）：两边都是 exec form 时 args 取模板那一条的；string form 的条目不动，形态归 hook-form.mjs。
+    # 走到这里的只有 hook_name 认出的框架条目（旧写法或带 /*cc-base-boot*/ 标记），用户自己写的 -e 包装到不了这一步
+    def follow_exec($t): if has("args") and ($t | has("args")) then .args = $t.args else . end;
+    def follow($t): follow_fields($t) | follow_exec($t);
     # 框架条目跟模板，出 {s: 同步后的 settings, named: 拿走或改了字段的框架 hook 名（去重、字节序）}
     def sync_framework($reg):
       ($reg | map(.n)) as $names
@@ -567,7 +577,7 @@ settings_merge_jq() {
           | position($e) as $p | .hooks | arrays | .[] | objects
           | hook_name as $n | select($n != null and ($names | index($n)) != null)
           | placed($reg; $n; $p) as $at
-          | if ($at | length) == 0 then $n elif follow_fields($at[0]) != . then $n else empty end] as $named
+          | if ($at | length) == 0 then $n elif follow($at[0]) != . then $n else empty end] as $named
       | if (.hooks | type) == "object" then
           .hooks |= with_entries(.key as $e
             | if (.value | type) == "array" and (.value | length) > 0 then
@@ -579,7 +589,7 @@ settings_merge_jq() {
                           hook_name as $n
                           | if $n == null or ($names | index($n)) == null then .
                             else placed($reg; $n; $p) as $at
-                              | if ($at | length) == 0 then empty else follow_fields($at[0]) end
+                              | if ($at | length) == 0 then empty else follow($at[0]) end
                             end
                         else . end))
                     | select((.hooks | length) > 0)

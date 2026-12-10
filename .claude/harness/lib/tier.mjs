@@ -63,8 +63,9 @@ function runtimeFile(root) {
 const SUB_GATES = { 'design-detail-sync': 'three-file-sync-gate' };
 
 /**
- * Hook ids this repository actually registers, read from settings.json (`args[0]` of every
- * command entry). Derived rather than listed: a hard-coded roster is a second copy of the
+ * Hook ids this repository actually registers, read from settings.json (the `args` element of every
+ * command entry that ends in `<name>.mjs` -- the only one in the older exec spelling, the last one in the
+ * current spelling of #167, after `-e` and the bootstrap, which never ends in `.mjs`). Derived rather than listed: a hard-coded roster is a second copy of the
  * registration table, and the day they disagree the validator either demands a row for a hook
  * that no longer runs or accepts the absence of one that does.
  * The hooks directory is deliberately not the source -- static-check.mjs lives there and is

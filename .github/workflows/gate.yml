@@ -143,6 +143,16 @@ jobs:
             exit 1
           fi
 
+      # #167：Windows 上引导代码一次都没起过（审查 F4）。纯 node 冒烟、不靠 bash：照宿主的样子按设置里的注册起
+      #   dangerous-pkill-guard，变量指对一次、变量指空目录且当前目录在仓库子目录一次，都该退出码 2。
+      #   Mac / Linux 的同类行为由 run-all 里的 test-hook-locate.sh 管，这一步只在 Windows 两格跑。
+      - name: 钩子自己找项目 冒烟（Windows，#167）
+        id: hooklocate
+        if: runner.os == 'Windows'
+        continue-on-error: true
+        shell: pwsh
+        run: node .claude/tests/hook-locate-smoke.mjs
+
       # 大仓治理：catalog 放置即启用。本仓默认没有 catalog，这两步会整体跳过——
       # 跳过的原因打出来，别让「没跑」看起来像「跑过且干净」。
       - name: 大仓 catalog-lint / arch-trend --gate（catalog 存在才跑）
@@ -167,7 +177,7 @@ jobs:
           BAD=""
           for kv in "selftest=${{ steps.selftest.outcome }}" "secrets=${{ steps.secrets.outcome }}" \
                     "instructions=${{ steps.instructions.outcome }}" "syntax=${{ steps.syntax.outcome }}" \
-                    "runall=${{ steps.runall.outcome }}" \
+                    "runall=${{ steps.runall.outcome }}" "hooklocate=${{ steps.hooklocate.outcome }}" \
                     "catalog=${{ steps.catalog.outcome }}"; do
             n="${kv%%=*}"; o="${kv#*=}"
             echo "  $n: $o"
